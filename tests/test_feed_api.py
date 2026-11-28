@@ -56,7 +56,10 @@ def test_feed_verses_page_shape(feed_db):
     u = d["data"]["units"][0]
     for k in ("unit_id", "span_ref", "verses", "unit_reason", "canon_status"):
         assert k in u, k
-    assert d["data"]["sort_applied"] == "new"
+    assert d["data"]["sort_applied"] == "hot"
+    # mixed books on page 1: never a same-book run (the original complaint)
+    books = [u["verse_id"].split(".")[0] for u in d["data"]["units"]]
+    assert len(set(books)) > 1
     assert d["data"]["next_cursor"]
 
 

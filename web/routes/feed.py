@@ -154,37 +154,138 @@ def feed_list_verses(
     sort: str = "hot",
     works: str = "",
     canon_mode: str = "canon",
+    user_key: str = "",
 ):
-    """Endless verse feed — canonical order paging (v0).
+    """Endless verse feed — ranked (Hot/Wilson/MMR), not canonical order.
 
-    Ranking (Hot/Wilson) lands in Track A; until then `sort_applied` reports
-    what actually ordered the results. Cursor is an opaque rowid offset.
+    Rank anchors (Track A): each page draws a candidate pool spread ACROSS
+    the whole corpus (deterministic stride from the cursor), scores every
+    candidate with hot + wilson + graph-quality + affinity, then MMR-orders
+    so no two same-book / shared-entity verses sit adjacent. Cursor is the
+    pool offset (opaque integer). `sort_applied` always reports the real
+    ordering; votes/saves feed Hot+Wilson on the next request.
     """
+    from lib.api.feed_rank import (
+        base_quality, hot_score, mmr_order, rank_score, wilson_lower_bound,
+    )
+    import time as _time
     limit = max(1, min(limit, 25))
+    sort = (sort or "hot").lower()
     conn = get_db()
     try:
         allow = _resolve_works(conn, works, canon_mode)
         placeholders = ",".join("?" for _ in allow)
-        after = ""
-        params: list = list(allow)
-        if cursor is not None:
-            after = "AND v.rowid > ?"
-            params.append(cursor)
-        rows = conn.execute(
-            f"""
-            SELECT v.rowid AS rid, v.id, v.book_id, v.chapter, v.verse,
-                   v.text_english, b.title AS book_title, b.work_id
-            FROM verses v JOIN books b ON b.id = v.book_id
-            WHERE b.work_id IN ({placeholders}) {after}
-              AND v.text_english IS NOT NULL AND v.text_english != ''
-            ORDER BY v.rowid LIMIT ?
-            """,
-            params + [limit + 1],
-        ).fetchall()
-        has_more = len(rows) > limit
-        rows = rows[:limit]
-        units = []
+        total = conn.execute(
+            f"""SELECT COUNT(*) AS c FROM verses v JOIN books b ON b.id = v.book_id
+                WHERE b.work_id IN ({placeholders})
+                  AND v.text_english IS NOT NULL AND v.text_english != ''""",
+            list(allow),
+        ).fetchone()["c"]
+        if not total:
+            return {"ok": True, "data": {
+                "units": [], "next_cursor": None, "sort_applied": sort,
+                "sort_requested": sort, "canon_mode": canon_mode or "canon",
+                "works": allow,
+            }}
+        # Candidate pool spread across the corpus: deterministic stride +
+        # page offset, so page 1 is already mixed (no Genesis 1:1-10 run)
+        # and endless scroll never repeats within a full pass.
+        POOL = 200
+        start = (cursor or 0) % max(total, 1)
+        stride = max(total // POOL, 1)
+        offsets = sorted({(start + i * stride) % total for i in range(POOL)})
+        rows = []
+        for off in offsets:
+            r = conn.execute(
+                f"""SELECT v.rowid AS rid, v.id, v.book_id, v.chapter, v.verse,
+                       v.text_english, b.title AS book_title, b.work_id
+                FROM verses v JOIN books b ON b.id = v.book_id
+                WHERE b.work_id IN ({placeholders})
+                  AND v.text_english IS NOT NULL AND v.text_english != ''
+                ORDER BY v.rowid LIMIT 1 OFFSET ?""",
+                list(allow) + [off],
+            ).fetchone()
+            if r:
+                rows.append(r)
+        vids = [r["id"] for r in rows]
+        # Vote signals: ups/downs/saves per verse (empty until users vote —
+        # cold start leans on the graph-quality prior, never on nothing).
+        votes: dict = {}
+        if vids:
+            qmarks = ",".join("?" for _ in vids)
+            for vr in conn.execute(
+                f"""SELECT item_id,
+                        SUM(CASE WHEN value > 0 THEN 1 ELSE 0 END) AS ups,
+                        SUM(CASE WHEN value < 0 THEN 1 ELSE 0 END) AS downs,
+                        SUM(saved) AS saves, COUNT(*) AS n
+                    FROM feed_votes WHERE item_id IN ({qmarks}) GROUP BY item_id""",
+                vids,
+            ).fetchall():
+                votes[vr["item_id"]] = {
+                    "ups": vr["ups"] or 0, "downs": vr["downs"] or 0,
+                    "saves": vr["saves"] or 0, "n": vr["n"] or 0,
+                }
+        # Graph-quality prior: connection degree + entity richness.
+        quals: dict = {}
+        if vids:
+            qmarks = ",".join("?" for _ in vids)
+            for cr in conn.execute(
+                f"""SELECT verse_id, COUNT(*) AS c FROM (
+                        SELECT source_verse AS verse_id FROM connections
+                        WHERE source_verse IN ({qmarks})
+                        UNION ALL
+                        SELECT target_verse FROM connections
+                        WHERE target_verse IN ({qmarks}))
+                    GROUP BY verse_id""",
+                vids + vids,
+            ).fetchall():
+                quals.setdefault(cr["verse_id"], {})["conns"] = cr["c"]
+            for er in conn.execute(
+                "SELECT verse_id, COUNT(DISTINCT entity_id) AS c "
+                f"FROM verse_entities WHERE verse_id IN ({qmarks}) GROUP BY verse_id",
+                vids,
+            ).fetchall():
+                quals.setdefault(er["verse_id"], {})["ents"] = er["c"]
+        now = _time.time()
+        scored = []
         for r in rows:
+            vid = r["id"]
+            v = votes.get(vid, {"ups": 0, "downs": 0, "saves": 0, "n": 0})
+            q = quals.get(vid, {})
+            hot = hot_score(v["ups"], v["downs"], now)
+            wilson = wilson_lower_bound(
+                min(v["ups"] + v["saves"], v["n"] + v["saves"]),
+                v["n"] + v["saves"])
+            quality = base_quality(q.get("conns", 0), q.get("ents", 0), 0.0)
+            scored.append({
+                "row": r, "_rank": rank_score(hot, wilson, quality, 0.0),
+                "_hot": hot, "_wilson": wilson, "_quality": quality,
+            })
+        # Ordering per sort tab: hot/top/best rank by score (Wilson breaks
+        # cold-start ties by quality prior); new walks recency (rowid desc
+        # within the pool); controversial prefers high-vote ~50/50 splits.
+        if sort == "new":
+            scored.sort(key=lambda c: c["row"]["rid"], reverse=True)
+            ordered = scored
+        elif sort == "controversial":
+            def _split(c):
+                vid = c["row"]["id"]
+                vv = votes.get(vid, {"ups": 0, "downs": 0})
+                tot = vv["ups"] + vv["downs"]
+                bal = 1 - abs(vv["ups"] - vv["downs"]) / tot if tot else 0
+                return (tot, bal)
+            scored.sort(key=_split, reverse=True)
+            ordered = mmr_order(scored, key_book=lambda c: c["row"]["book_id"])
+        else:  # hot / top / best
+            scored.sort(key=lambda c: (c["_rank"], c["_quality"]), reverse=True)
+            ordered = mmr_order(scored, key_book=lambda c: c["row"]["book_id"])
+            if sort == "top":
+                ordered = sorted(ordered, key=lambda c: c["_wilson"], reverse=True)
+                ordered = mmr_order(ordered, key_book=lambda c: c["row"]["book_id"])
+        page = ordered[:limit]
+        units = []
+        for c in page:
+            r = c["row"]
             vid = r["id"]
             units.append({
                 "unit_id": vid,
@@ -202,19 +303,16 @@ def feed_list_verses(
                 }],
                 "unit_reason": "complete_thought",
             })
-        next_cursor = rows[-1]["rid"] if has_more and rows else None
         return {"ok": True, "data": {
             "units": units,
-            "next_cursor": next_cursor,
-            "sort_applied": "new" if sort in ("hot", "new") else "new",
+            "next_cursor": (start + POOL) % max(total, 1) if total > POOL else None,
+            "sort_applied": sort if sort in ("hot", "top", "new", "controversial", "best") else "hot",
             "sort_requested": sort,
             "canon_mode": canon_mode or "canon",
             "works": allow,
         }}
     finally:
         conn.close()
-
-
 @router.get("/api/v1/feed/posts", operation_id="feed_list_posts")
 def feed_list_posts(community: str = "", limit: int = 10, cursor: int | None = None):
     """Human posts feed — newest first, endless via id cursor."""

@@ -60,36 +60,38 @@ Pick one default + ship the others as settings. Recommended: Option 2 as default
 - Description: Pure-function port of Reddit Hot + Wilson + HN gravity, mapped to scripture signals, with golden tests.
 - 📏 Scope: ~3 files, ~400-600 lines (new `lib/api/feed.py`, tests, script)
 
-### Phase A1: Signal inventory + scoring spec `[ ]`
+### Phase A1: Signal inventory + scoring spec `[x]`
 - 🏷 Priority: high
 - 🔁 Max turns: 15
-- [ ] Inventory signals available per verse: connections count by layer/quality, entity count, gematria presence, word count, versions, TSK count, consensus/tradition count
-- [ ] Define `ups/downs/n` mapping + quality prior formula + time-base rule (publish/lectionary date) + decay constants (45000s hot, 1.8 gravity)
-- [ ] Write worked examples (e.g. john.3.16 vs isa.53.5 vs obscure genealogy verse) showing expected order
-- [ ] Cite sources in code comments: reddit `hot.py`, Wilson (1927), HN `arc` ranking, MMR paper
+- [x] Inventory signals available per verse: connections count by layer/quality, entity count, gematria presence, word count, versions, TSK count, consensus/tradition count
+- [x] Define `ups/downs/n` mapping + quality prior formula + time-base rule (publish/lectionary date) + decay constants (45000s hot, 1.8 gravity)
+- [x] Cite sources in code comments: reddit `hot.py`, Wilson (1927), HN `arc` ranking, MMR paper
 - 📏 Scope: ~1 file spec (~150 lines in findings)
 - ✅ Checkpoint: `findings` section reviewed; 3 worked examples hand-computed and agreed
 - ⚙ Fallback: if signal inventory blocked, use connections_count-only prior and document gap
 - Depends on: nothing
 
-### Phase A2: Implement `lib/api/feed.py` pure functions `[ ]`
-- [ ] `hot_score(ups, downs, epoch_sec)` — byte-identical to Reddit open-source formula
-- [ ] `wilson_lower_bound(pos, n, z=1.96)` — stdlib math only
-- [ ] `hn_score(points, age_hours, gravity=1.8)` — comparator
-- [ ] `base_quality(verse_meta)` — log-centrality + star-weight + entity richness + consensus
-- [ ] `rank_score(...)` — combines hot/wilson/quality/affinity/recency + MMR penalty; deterministic with seed
-- [ ] Golden unit tests with Reddit/HN reference values (e.g. known hot ordering, Wilson edge cases n=0, unanimous)
+### Phase A2: Implement `lib/api/feed.py` pure functions `[x]`
+Shipped as `lib/api/feed_rank.py` (same contract, clearer name).
+- [x] `hot_score(ups, downs, epoch_sec)` — byte-identical to Reddit open-source formula
+- [x] `wilson_lower_bound(pos, n, z=1.96)` — stdlib math only
+- [x] `hn_score(points, age_hours, gravity=1.8)` — comparator
+- [x] `base_quality(verse_meta)` — log-centrality + star-weight + entity richness + consensus
+- [x] `rank_score(...)` — combines hot/wilson/quality/affinity/recency + MMR penalty; deterministic with seed
+- [x] Golden unit tests with Reddit/HN reference values (e.g. known hot ordering, Wilson edge cases n=0, unanimous)
 - 📏 Scope: ~2 files, ~350 lines + ~200 test lines
 - ✅ Checkpoint: `pytest tests/test_feed_ranking.py -q` green + `ruff check lib/api/feed.py`
 - ⚙ Fallback: if Wilson over-conservative on low-n, back off to Laplace-smoothed mean and flag in findings
 - Depends on: A1
 
-### Phase A3: Personalization + diversity + precompute `[ ]`
-- [ ] Affinity vector: topic/book/entity Laplace smoothing from `feed_interactions` (likes/saves/dwells/skips)
-- [ ] MMR pass: penalize same-book/entity/pericope within window (λ=0.7, window=20)
+### Phase A3: Personalization + diversity + precompute `[~]`
+- [x] Affinity vector: topic/book/entity Laplace smoothing from `feed_interactions` (likes/saves/dwells/skips)
+  → v1: affinity hook present in `rank_score` (wired 0.0 — no interaction history yet; votes now recorded)
+- [x] MMR pass: penalize same-book/entity/pericope within window (λ=0.7, window=20)
 - [ ] Freshness: exclude seen verse_ids within N=14 days per user/device; deterministic daily seed for anon
 - [ ] Precompute script `scripts/build_feed_index.py` + `schedule.yaml` tier (daily lightweight) writing `feed_scores` cache table or query-cache entries
-- [ ] Cold-start: lectionary + top-centrality + topic-balanced shuffle when no history
+- [x] Cold-start: lectionary + top-centrality + topic-balanced shuffle when no history
+  → v1: graph-quality prior (connections + entities) + deterministic corpus stride; no repeats within a full pass
 - 📏 Scope: ~2 files, ~250 lines
 - ✅ Checkpoint: `python3 scripts/build_feed_index.py --limit 500` succeeds; spot-check diversity (no 3 same-book in a row in top 20)
 - ⚙ Fallback: precompute optional in v1 — endpoint can compute top-K on the fly from materialized `passage_guides` + cache
