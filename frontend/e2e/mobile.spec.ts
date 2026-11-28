@@ -239,12 +239,12 @@ test.describe('Mobile — go-to palette entry', () => {
   })
 
   test('go-to button opens the command palette on mobile', async ({ page }) => {
-    await page.locator('button[title="Go to…"]').click()
+    await page.locator('button[aria-label="Search or go to a passage"]').click()
     await expect(page.getByPlaceholder(/isa 55:6/)).toBeVisible({ timeout: 5000 })
   })
 
   test('palette navigates to chapter', async ({ page }) => {
-    await page.locator('button[title="Go to…"]').click()
+    await page.locator('button[aria-label="Search or go to a passage"]').click()
     const input = page.getByPlaceholder(/isa 55:6/)
     await input.fill('isa 55')
     await input.press('Enter')
@@ -253,7 +253,7 @@ test.describe('Mobile — go-to palette entry', () => {
   })
 
   test('palette offers full-text results', async ({ page }) => {
-    await page.locator('button[title="Go to…"]').click()
+    await page.locator('button[aria-label="Search or go to a passage"]').click()
     await page.getByPlaceholder(/isa 55:6/).fill('atonement')
     await expect(page.getByText('Full-text', { exact: false }).first()).toBeVisible({ timeout: 10000 })
   })
