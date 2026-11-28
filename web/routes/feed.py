@@ -155,6 +155,7 @@ def feed_list_verses(
     works: str = "",
     canon_mode: str = "canon",
     user_key: str = "",
+    topic: str = "",
 ):
     """Endless verse feed — ranked (Hot/Wilson/MMR), not canonical order.
 
@@ -164,6 +165,10 @@ def feed_list_verses(
     so no two same-book / shared-entity verses sit adjacent. Cursor is the
     pool offset (opaque integer). `sort_applied` always reports the real
     ordering; votes/saves feed Hot+Wilson on the next request.
+
+    `topic=` scopes the pool to one topic lane: a thematic cluster
+    (creation_word …) or a top entity (faith, grace, …). Unknown topics 400
+    with the valid list — never silently unscoped.
     """
     from lib.api.feed_rank import (
         base_quality, hot_score, mmr_order, rank_score, wilson_lower_bound,
@@ -175,17 +180,43 @@ def feed_list_verses(
     try:
         allow = _resolve_works(conn, works, canon_mode)
         placeholders = ",".join("?" for _ in allow)
+        # Topic lane: cluster membership (curated multi-verse themes) or
+        # top-entity tag (faith, grace, …). Both narrow the pool BEFORE the
+        # stride draw, so every page of the lane is on-topic.
+        topic_clause, topic_params, topic_label = "", [], ""
+        topic = (topic or "").strip().lower()
+        if topic:
+            cl = conn.execute(
+                "SELECT id, theme FROM thematic_clusters WHERE id = ?", (topic,)).fetchone()
+            if cl:
+                topic_clause = ("AND v.id IN (SELECT verse_id FROM "
+                                "thematic_cluster_members WHERE cluster_id = ?)")
+                topic_params = [topic]
+                topic_label = cl["theme"]
+            else:
+                ent = conn.execute(
+                    "SELECT entity_id FROM entity_links WHERE entity_id = ?", (topic,)).fetchone()
+                if ent:
+                    topic_clause = ("AND v.id IN (SELECT verse_id FROM "
+                                    "verse_entities WHERE entity_id = ?)")
+                    topic_params = [topic]
+                    topic_label = topic.capitalize()
+            if not topic_clause:
+                raise HTTPException(status_code=400, detail={
+                    "error": f"Unknown topic: {topic}",
+                    "hint": "GET /api/v1/feed/topics for the valid list.",
+                })
         total = conn.execute(
             f"""SELECT COUNT(*) AS c FROM verses v JOIN books b ON b.id = v.book_id
-                WHERE b.work_id IN ({placeholders})
+                WHERE b.work_id IN ({placeholders}) {topic_clause}
                   AND v.text_english IS NOT NULL AND v.text_english != ''""",
-            list(allow),
+            list(allow) + topic_params,
         ).fetchone()["c"]
         if not total:
             return {"ok": True, "data": {
                 "units": [], "next_cursor": None, "sort_applied": sort,
                 "sort_requested": sort, "canon_mode": canon_mode or "canon",
-                "works": allow,
+                "works": allow, "topic": topic, "topic_label": topic_label,
             }}
         # Candidate pool spread across the corpus: deterministic stride +
         # page offset, so page 1 is already mixed (no Genesis 1:1-10 run)
@@ -200,10 +231,10 @@ def feed_list_verses(
                 f"""SELECT v.rowid AS rid, v.id, v.book_id, v.chapter, v.verse,
                        v.text_english, b.title AS book_title, b.work_id
                 FROM verses v JOIN books b ON b.id = v.book_id
-                WHERE b.work_id IN ({placeholders})
+                WHERE b.work_id IN ({placeholders}) {topic_clause}
                   AND v.text_english IS NOT NULL AND v.text_english != ''
                 ORDER BY v.rowid LIMIT 1 OFFSET ?""",
-                list(allow) + [off],
+                list(allow) + topic_params + [off],
             ).fetchone()
             if r:
                 rows.append(r)
@@ -310,7 +341,48 @@ def feed_list_verses(
             "sort_requested": sort,
             "canon_mode": canon_mode or "canon",
             "works": allow,
+            "topic": topic,
+            "topic_label": topic_label,
         }}
+    finally:
+        conn.close()
+
+
+@router.get("/api/v1/feed/topics", operation_id="feed_list_topics")
+def feed_list_topics():
+    """Topic lanes for the feed: curated thematic clusters (multi-verse
+    themes like Faith, Creation, Covenant) plus top entity tags by verse
+    coverage. Each entry carries its verse count so the UI can show lane
+    depth. No LLM, no request-time work — straight registry reads."""
+    conn = get_db()
+    try:
+        clusters = []
+        for r in conn.execute(
+            """SELECT c.id, c.theme, c.description, COUNT(m.verse_id) AS n
+                FROM thematic_clusters c
+                LEFT JOIN thematic_cluster_members m ON m.cluster_id = c.id
+                GROUP BY c.id HAVING n > 0 ORDER BY n DESC"""
+        ).fetchall():
+            clusters.append({
+                "id": r["id"], "label": r["theme"],
+                "description": (r["description"] or "")[:140],
+                "verses": r["n"], "kind": "cluster",
+            })
+        entities = []
+        for r in conn.execute(
+            """SELECT ve.entity_id AS id, COUNT(DISTINCT ve.verse_id) AS n,
+                       COALESCE(el.english_name, ve.entity_id) AS label
+                FROM verse_entities ve
+                LEFT JOIN entity_links el ON el.entity_id = ve.entity_id
+                GROUP BY ve.entity_id HAVING n >= 20
+                ORDER BY n DESC LIMIT 40"""
+        ).fetchall():
+            entities.append({
+                "id": r["id"],
+                "label": str(r["label"] or r["id"]).capitalize(),
+                "description": "", "verses": r["n"], "kind": "entity",
+            })
+        return {"ok": True, "data": {"clusters": clusters, "entities": entities}}
     finally:
         conn.close()
 @router.get("/api/v1/feed/posts", operation_id="feed_list_posts")

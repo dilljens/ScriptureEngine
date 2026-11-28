@@ -136,3 +136,28 @@ def test_rate_limit_and_validation(feed_db):
         "ref_type": "verse", "ref_id": "gen.1.1", "body": "",
         "user_id": uid,
     }).status_code == 400
+
+
+def test_topic_lane_scopes_and_labels(feed_db):
+    c = _client()
+    # cluster lane: every card on-topic, label echoed
+    r = c.get("/api/v1/feed?limit=6&topic=tg_consensus_faith")
+    assert r.status_code == 200, r.text
+    d = r.json()["data"]
+    assert d["topic"] == "tg_consensus_faith" and d["topic_label"]
+    assert 0 < len(d["units"]) <= 6
+    # entity lane
+    r = c.get("/api/v1/feed?limit=6&topic=faith")
+    assert r.status_code == 200, r.text
+    assert r.json()["data"]["topic_label"] == "Faith"
+    # unknown topic 400s with the directory hint, never silently unscoped
+    r = c.get("/api/v1/feed?topic=bogus")
+    assert r.status_code == 400
+    assert "topics" in r.text
+
+
+def test_topics_directory_lists_lanes(feed_db):
+    d = _client().get("/api/v1/feed/topics").json()["data"]
+    assert len(d["clusters"]) >= 30 and len(d["entities"]) >= 20
+    assert all(x["verses"] > 0 for x in d["clusters"])
+    assert all(x["verses"] >= 20 for x in d["entities"])

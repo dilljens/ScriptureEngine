@@ -144,7 +144,7 @@ function Comments({ refType, refId, onCount }) {
 
 /* ── Verse card: Book + Chapter header above the verse(s) ── */
 
-function VerseCard({ unit, onVote, voteState }) {
+function VerseCard({ unit, onVote, voteState, activeTopicLabel }) {
   const [showComments, setShowComments] = useState(false)
   const [commentCount, setCommentCount] = useState(null)
   const verses = unit.verses || []
@@ -164,6 +164,11 @@ function VerseCard({ unit, onVote, voteState }) {
             {unit.canon_status && unit.canon_status !== 'canon' && (
               <span className="ml-2 align-middle text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                 {unit.canon_status}{unit.work && unit.work !== unit.canon_status ? ` · ${unit.work}` : ''}
+              </span>
+            )}
+            {activeTopicLabel && (
+              <span className="ml-2 align-middle text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                {activeTopicLabel}
               </span>
             )}
           </span>
@@ -247,6 +252,9 @@ function PostCard({ post }) {
 export default function ScrollView() {
   const [feed, setFeed] = useState('verses') // verses | posts
   const [sort, setSort] = useState('hot')
+  // topic_label echoes from the latest /api/v1/feed payload (lane name for
+  // the active topic id); shown as the per-card badge while a lane is on.
+  const [topicLabel, setTopicLabel] = useState('')
   const [units, setUnits] = useState([])
   const [posts, setPosts] = useState([])
   const [cursor, setCursor] = useState(null)
@@ -257,17 +265,31 @@ export default function ScrollView() {
   const [community, setCommunity] = useState('general')
   const [composer, setComposer] = useState({ title: '', body: '', verse_ref: '' })
   const [postError, setPostError] = useState('')
+  // Topic lane: '' = whole corpus; otherwise a cluster/entity id from
+  // /api/v1/feed/topics. Refetches from the head and resets the cursor.
+  const [topic, setTopic] = useState('')
+  const [topics, setTopics] = useState({ clusters: [], entities: [] })
   const sentinelRef = useRef(null)
 
-  const loadVerses = useCallback(async (sortId, nextCursor, append) => {
+  useEffect(() => {
+    fetch('/api/v1/feed/topics')
+      .then(r => r.json())
+      .then(d => { if (d.ok && d.data) setTopics(d.data) })
+      .catch(() => {})
+  }, [])
+
+  const loadVerses = useCallback(async (sortId, nextCursor, append, topicId) => {
     if (append) setLoadingMore(true); else setLoading(true)
     try {
-      const url = `/api/v1/feed?limit=10&sort=${sortId}` + (nextCursor != null ? `&cursor=${nextCursor}` : '')
+      const url = `/api/v1/feed?limit=10&sort=${sortId}`
+        + (nextCursor != null ? `&cursor=${nextCursor}` : '')
+        + (topicId ? `&topic=${encodeURIComponent(topicId)}` : '')
       const r = await fetch(url)
       const d = await r.json()
       if (d.ok && Array.isArray(d.data?.units)) {
         setUnits(prev => append ? [...prev, ...d.data.units] : d.data.units)
         setCursor(d.data.next_cursor)
+        if (!append) setTopicLabel(d.data.topic ? (d.data.topic_label || d.data.topic) : '')
         return
       }
       // Fallback until backend exists: verse-of-day single card.
@@ -309,9 +331,9 @@ export default function ScrollView() {
 
   useEffect(() => {
     setCursor(null); setUnits([]); setPostCursor(null); setPosts([])
-    if (feed === 'verses') loadVerses(sort, null, false)
+    if (feed === 'verses') loadVerses(sort, null, false, topic)
     else loadPosts(community, null, false)
-  }, [feed, sort, community, loadVerses, loadPosts])
+  }, [feed, sort, community, topic, loadVerses, loadPosts])
 
   // Endless scroll: intersect sentinel → load next page.
   useEffect(() => {
@@ -319,12 +341,12 @@ export default function ScrollView() {
     if (!el) return
     const io = new IntersectionObserver(entries => {
       if (!entries[0].isIntersecting || loadingMore || loading) return
-      if (feed === 'verses' && cursor != null) loadVerses(sort, cursor, true)
+      if (feed === 'verses' && cursor != null) loadVerses(sort, cursor, true, topic)
       else if (feed === 'posts' && postCursor != null) loadPosts(community, postCursor, true)
     }, { rootMargin: '600px' })
     io.observe(el)
     return () => io.disconnect()
-  }, [feed, cursor, postCursor, loading, loadingMore, sort, community, loadVerses, loadPosts])
+  }, [feed, cursor, postCursor, loading, loadingMore, sort, community, topic, loadVerses, loadPosts])
 
   const onVote = useCallback(async (unit, action) => {
     const id = unit.verse_id || unit.unit_id
@@ -411,11 +433,37 @@ export default function ScrollView() {
               </button>
             ))}
           </div>
+          {/* Topic lanes: curated clusters (multi-verse themes) + top
+              entity tags. One active lane scopes the whole feed; All clears
+              it back to the full corpus. Horizontal scroll, no extra chrome. */}
+          {(topics.clusters.length > 0 || topics.entities.length > 0) && (
+            <div className="flex gap-1.5 mb-4 overflow-x-auto" role="group" aria-label="Topic lanes">
+              <button key="" onClick={() => setTopic('')}
+                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors border ${
+                  !topic
+                    ? 'bg-indigo-600 text-white border-transparent'
+                    : 'bg-white dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 border-neutral-200 dark:border-neutral-700'
+                }`}>
+                All
+              </button>
+              {[...topics.clusters.slice(0, 12), ...topics.entities.slice(0, 12)].map(t => (
+                <button key={t.kind + ':' + t.id} onClick={() => setTopic(t.id)}
+                  title={t.kind === 'cluster' ? `${t.description} · ${t.verses} verses` : `${t.verses} verses tagged`}
+                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors border ${
+                    topic === t.id
+                      ? 'bg-indigo-600 text-white border-transparent'
+                      : 'bg-white dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 border-neutral-200 dark:border-neutral-700'
+                  }`}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
           {loading ? skeleton : units.length === 0 ? (
             <p className="text-sm text-neutral-400 text-center py-10">Nothing here yet — check your connection.</p>
           ) : (
             <div className="space-y-4">
-              {units.map((u, i) => <VerseCard key={u.unit_id || u.verse_id || i} unit={u} onVote={onVote} voteState={votes} />)}
+              {units.map((u, i) => <VerseCard key={u.unit_id || u.verse_id || i} unit={u} onVote={onVote} voteState={votes} activeTopicLabel={topicLabel} />)}
             </div>
           )}
         </>
