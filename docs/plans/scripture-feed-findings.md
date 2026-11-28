@@ -15,6 +15,12 @@ Devote-like = daily verse card + devotional snippet + topic/mood browse + streak
 - Existing `lookup_verse`, `lookup_verses` (batch), `graph_reachable`, `query_cache`, `DailyVerse` audio pattern, and `memorize.db` session keys mean no new infra.
 - Quality calibration + tradition labels satisfy the pastoral guardrail requirement that raw Reddit/HN lack.
 
+## Moderation layers (decided 2026-11-26)
+- **Layer 1 — deterministic rules (shipped in `web/routes/feed.py::_moderate`):** length caps, 5/min/author rate limit, ref validation, link-count + caps-ratio auto-hold. Un-jailbreakable by construction; worst case is a false hold, and holds are reviewable.
+- **Layer 2 — LLM judge (proposed, not built):** yes, but ONLY as a classifier, never a free agent. Jailbreak-resistant shape: fixed label set (`ok`/`spam`/`abuse`/`doctrinal-dispute`), temperature 0, no tools, user content wrapped in delimiters and described as untrusted data in the system prompt, system prompt contains no quoted user text to hijack, output is a single label consumed by code (no instruction-following on the label). Prompt injection then can only flip a label — bounded by layer 1 (still rate-limited, still length-capped) and layer 3 (human queue for `held`).
+- **Layer 3 — human queue:** `held` rows + future report button → oldest-first review. LLM never auto-deletes; it only routes to the queue.
+- Recommendation: ship layer 1 now (done), add layer 2 when post volume exceeds what you review by hand, reusing the existing `chatComplete` path with a dedicated moderation system prompt.
+
 ## Risks
 - Ancient verses all "old" → solved by time-base = lectionary/publish date + freshness window, not row age.
 - Wilson too conservative at low n → fallback to Laplace-smoothed mean, flagged.

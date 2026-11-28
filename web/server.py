@@ -346,12 +346,14 @@ from web.routes.memorize import router as memorize_router
 from web.routes.sefirot import router as sefirot_router
 from web.routes.studies import router as studies_router
 from web.routes.tabs import router as tabs_router
+from web.routes.feed import router as feed_router
 from web.routes.wiki import router as wiki_router
 
 app.include_router(hebrew_router)
 app.include_router(orient_router)
 app.include_router(sefirot_router)
 app.include_router(forum_router)
+app.include_router(feed_router)
 app.include_router(passage_router)
 app.include_router(wiki_router)
 app.include_router(audio_router)

@@ -15,7 +15,7 @@ Goal: Ship a Devote-like swipeable scripture-verse feed ranked by an open-source
 - [ ] R2: Ranking uses a named open-source algorithm (Reddit Hot + Wilson score, HN gravity as documented alternative) — no black-box ranker
 - [ ] R3: Every card explains "why this verse" (top scoring signals + connection reason)
 - [ ] R4: Topic/mood filters + Daily verse pinned + canon-scope selector (canon-only default, opt-in outside-canon modes)
-- [ ] R9: Subreddit-equivalents (`r/` communities): general scroll (all units, hot) + per-community scroll (same ranker, scoped). Reddit/X look: vote arrows, comment counts, sort tabs (hot/top/new/controversial/best), sidebar + community header
+- [ ] R9: `s/` scripture-study groups (s/faith, s/repentance, …): general scroll (all units, hot) + per-group scroll (same ranker, scoped). Reddit/X look: vote arrows, comment counts, sort tabs (hot/top/new/controversial/best), sidebar + group header
 - [ ] R10: Posts + comments on verse-units and per community (reuse forum auth rule: author resolved server-side). No LLM needed for v1 categorization — derive communities from existing graph data
 - [ ] R5: Feedback loop (like / save / skip / dwell) improves future ranking per-user, with cold-start defaults
 - [ ] R6: Diversity + freshness (no repeat within N days, MMR de-dup of near-duplicate pericopes)
@@ -142,8 +142,8 @@ Pick one default + ship the others as settings. Recommended: Option 2 as default
 ### Phase C1: Feed API routes `[ ]`
 - 🏷 Priority: high
 - 🔁 Max turns: 15
-- [ ] `GET /api/v1/feed?topic=&mood=&work=&limit=20&cursor=` → ranked **units (1–3 verses)** + `next_cursor` + `debug_scores?`` (scores only with flag, never by default). Add `canon_mode=canon|blend|deutero|all` + `works=` allowlist (validated against `works` table) + `outside_ratio` (default 0.2, max 0.5). Reject unknown works with 400 + valid list; unknown combo falls back to `canon` + log.
-- [ ] `POST /api/v1/feed/interact` {verse_id, action: like/save/skip/share/dwell_ms, device_seed} → append to `feed_interactions`, update affinity incrementally
+- [x] `GET /api/v1/feed?sort=&limit=&cursor=` → verse units in canonical order (v0; Hot/Wilson ranking lands in Track A) + `next_cursor` + `sort_applied` honesty flag + `canon_mode=canon|deutero|all` + `works=` allowlist validated against `works` table (`web/routes/feed.py`, live-verified)
+- [x] `POST /api/v1/feed/interact` (up/down/clear/save/unsave, one row per author+item) + `GET/POST /api/v1/feed/posts` + `GET/POST /api/v1/feed/comments` (verse|post refs, `parent_id` threading, server-side author, ref validation)
 - [ ] `GET /api/v1/feed/daily` → deterministic verse-of-day pinned card (compat with existing `/api/v1/verse-of-day`)
 - [ ] SQLite tables: `feed_interactions(user_key, verse_id, action, dwell_ms, created_at)` + `feed_scores_cache` (or reuse query_cache); migration script idempotent
 - [ ] Rate-limit interact (e.g. 120/min/device) + validate verse_id format; never 500 on bad cursor (reset to head + log)
@@ -153,7 +153,7 @@ Pick one default + ship the others as settings. Recommended: Option 2 as default
 - Depends on: A2, B2
 
 ### Phase C2: Frontend FeedView (Devote-like) `[ ]`
-- [x] `ScrollView.jsx` shipped as stub singleton tab replacing Learn's slot (bottom nav `Scroll 📜`, `openScrollTab`, command `scroll` + legacy `learn` alias; Learn demoted to More menu, old `learn` tabs still render). Stub reads `GET /api/v1/feed` when live, falls back to verse-of-day card.
+- [x] Two feeds (Verses | Posts switcher), endless scroll via IntersectionObserver sentinel + More fallback, verse cards with Book + Chapter header above serif verse text, per-verse comment threads + composer, posts composer (title/body/verse-ref/community) + post threads
 - [ ] Ranked units, vote wiring to Hot/Wilson, canon-scope selector + per-work settings sheet, prefetch + offline cache
 - [ ] `FeedCard.jsx`: verse text, ref deep-link (`scripture-navigate`), Hebrew/Greek toggle, transliteration, audio play, why-this-verse expander, reflection prompt, like/save/share/skip buttons, streak counter
 - [ ] Reuse `VerseBlock`, `VerseAudioPlayer`, `RatingButtons` styles; dark mode + mobile bottom nav safe; `prefers-reduced-motion` respected
@@ -174,33 +174,36 @@ Pick one default + ship the others as settings. Recommended: Option 2 as default
 - ⚙ Fallback: streaks localStorage-only in v1 if backend counter slips
 - Depends on: C2
 
-## Track D: Communities (subreddit-equivalents) + posts/comments `[ ]`
+## Track D: s/ study groups + posts/comments `[ ]`
+- Description: Reddit-shaped, scripture-named (`s/` = scripture/study): topic groups with seeded scripture-anchored starter posts, general + per-group feeds, verse-anchored threads.
 - Description: Reddit/X-shaped layer — `r/` communities derived from existing clusters/entities, general + per-community feeds, verse-anchored threads. Reuses `forum_topics`/`forum_posts`; vote arrows wire directly into Hot/Wilson inputs.
 - 📏 Scope: ~5 files, ~500-700 lines
 
 ### Phase D1: Community taxonomy from existing data (no LLM) `[ ]`
 - 🏷 Priority: high
 - 🔁 Max turns: 10
-- [ ] Seed `r/` list from what exists: 41 `thematic_clusters` (creation_word, abrahamic_faith, temple_presence, suffering_servant, …) + 5 `forum_topics` (temple-symbolism, isaiah-studies, gematria-patterns, bom-isaiah, covenant-theology) + top entities/symbols by `verse_entities` count. Cap v1 at ~20 communities; each has slug (`r/covenant`), title, 1-line description from cluster text, and deterministic membership rule (cluster members + entity-bridge verses + symbol occurrences + book prefix) + work-scope default
-- [ ] Each community = saved feed filter (topics/moods/entities/books/works allowlist + canon_mode default). General scroll `r/all` = unscoped hot feed. Registry lives in `data/feed_communities.json` + validator test; no new categorization pipeline
+- [x] Seeded s/faith (Alma 32:27–28, Heb. 11:1, Ether 12:6) + s/repentance (Enos 1:4, Mosiah 4:2, Isa. 1:18) via idempotent `scripts/seed_feed_posts.py` (author `scriptureengine`, quote + one-line prompt, skips existing). Live groups: general, faith, repentance, questions, insights — testimonies removed per review
+- [ ] Seed `s/` list from what exists: 41 `thematic_clusters` (creation_word, abrahamic_faith, temple_presence, suffering_servant, …) + 5 `forum_topics` (temple-symbolism, isaiah-studies, gematria-patterns, bom-isaiah, covenant-theology) + top entities/symbols by `verse_entities` count. Cap v1 at ~20 groups; each has slug (`s/covenant`), title, 1-line description from cluster text, and deterministic membership rule (cluster members + entity-bridge verses + symbol occurrences + book prefix) + work-scope default
+- [ ] Each group = saved feed filter (topics/moods/entities/books/works allowlist + canon_mode default). General scroll `s/all` = unscoped hot feed. Registry lives in `data/feed_communities.json` + validator test; no new categorization pipeline
 - [ ] Backfill rule: LLM MAY propose names/descriptions for sparse clusters offline, batched, cached in registry, human-approved in PR — never auto-applied, never at request time
 - 📏 Scope: ~2 files, ~200 lines
 - ✅ Checkpoint: registry validates (every community resolves >=50 verses; overlaps >30% documented as parent/child)
-- ⚙ Fallback: thin community (e.g. `r/gratitude`) ships as entity+keyword rule marked `provisional` in UI
+- ⚙ Fallback: thin group (e.g. `s/gratitude`) ships as entity+keyword rule marked `provisional` in UI
 - Depends on: B1, A2
 
 ### Phase D2: Posts + comments on units and communities `[ ]`
 - [ ] Extend existing `forum_topics`/`forum_posts` (keep server-side author rule from `web/routes/forum.py`): add `feed_posts(id, community_slug, unit_id NULL, title, body, author_key, verse_refs[], created_at)` + `feed_comments(id, post_id, unit_id, parent_id NULL, body, author_key, created_at)`. Nested comments via existing `parent_id` pattern
 - [ ] Voting reuses `feed_interactions` (ups/downs feed Hot + Wilson directly — vote arrows ARE the ranker input). Sort tabs map 1:1: hot → `hot_score`, top → `wilson_lower_bound`, new → recency, controversial → high-total ~50/50 split, best → Wilson + quality prior
-- [ ] Moderation v1 (no ML): rate limits (reuse C1 pattern), length caps, verse-ref validation, one vote per user_key+item (last-write-wins), tradition-label nudge on doctrinal claims, report/hide → human queue table
+- [x] Moderation v1 (no ML, shipped in `_moderate`): rate limits (5/min/author), length caps, verse/post ref validation, one vote per author+item (last-write-wins), link-count + caps-ratio auto-hold → `held` status queue
+- [ ] Moderation v2 (open): LLM judge as layer 2 — classifier-only, fixed labels, user content wrapped as data, temp 0, no tools; deterministic rules stay as backstop so prompt injection can only misclassify, never escalate (see findings)
 - 📏 Scope: ~3 files, ~350 lines + migration
 - ✅ Checkpoint: `pytest tests/test_feed_community.py -q` green (vote-once enforced, sorts differ on fixture, invalid refs rejected)
 - ⚙ Fallback: if nesting stalls, ship flat comments + `reply_to` quote line; nest as fast-follow
 - Depends on: D1, C1
 
 ### Phase D3: Reddit/X UI shape `[ ]`
-- [ ] Layout: left sidebar (`r/all` + community list + canon-scope selector), center feed (vote arrows | unit card | comment/share/save), sort tabs (hot/top/new/controversial/best), right rail (community header, rules, related verses via `graph_reachable`, top contributors). X touches: compact mode, quote-share, `j/k` next/prev + `a/z` vote (reuse hotkey pattern). **Scroll lives in the tab strip as the ex-Learn slot (desktop + mobile); communities render as `r/` header + sidebar inside Scroll, not as separate top-level tabs**
-- [ ] Thread view: unit card pinned on top, threaded comments below, `reply` prefills `parent_id`, deep links `/r/{slug}/comments/{post_id}`
+- [ ] Layout: left sidebar (`s/all` + group list + canon-scope selector), center feed (vote arrows | unit card | comment/share/save), sort tabs (hot/top/new/controversial/best), right rail (group header, rules, related verses via `graph_reachable`, top contributors). X touches: compact mode, quote-share, `j/k` next/prev + `a/z` vote (reuse hotkey pattern). **Scroll lives in the tab strip as the ex-Learn slot (desktop + mobile); groups render as `s/` header + sidebar inside Scroll, not as separate top-level tabs**
+- [ ] Thread view: unit card pinned on top, threaded comments below, `reply` prefills `parent_id`, deep links `/s/{slug}/comments/{post_id}`
 - [ ] Playwright: switch community, change sort, vote, comment, reload persists
 - 📏 Scope: ~3 files, ~300 lines
 - ✅ Checkpoint: frontend build green + community/comment smoke passes
