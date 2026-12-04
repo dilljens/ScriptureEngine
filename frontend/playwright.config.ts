@@ -1,5 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
+// Point a targeted smoke run at an already deployed build without starting dev servers.
+const externalBaseURL = process.env.PLAYWRIGHT_BASE_URL;
+
 export default defineConfig({
 	testDir: "./e2e",
 	timeout: 30000,
@@ -10,7 +13,7 @@ export default defineConfig({
 	retries: process.env.CI ? 1 : 0,
 	reporter: [["html", { outputFolder: "playwright-report" }], ["list"]],
 	use: {
-		baseURL: "http://127.0.0.1:5176",
+		baseURL: externalBaseURL || "http://127.0.0.1:5176",
 		headless: true,
 		viewport: { width: 1280, height: 800 },
 		trace: "retain-on-failure",
@@ -37,7 +40,7 @@ export default defineConfig({
 		},
 	],
 	// Playwright manages the Vite dev server + Python API backend
-	webServer: [
+	webServer: externalBaseURL ? undefined : [
 		{
 			command: "python3 -m uvicorn web.server:app --port 5174 --host 127.0.0.1",
 			url: "http://127.0.0.1:5174/api/v1/info",

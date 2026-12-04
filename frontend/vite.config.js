@@ -26,6 +26,7 @@ export default defineConfig({
 	build: {
 		outDir: "dist",
 		rollupOptions: {
+			input: { scripture: "index.html", games: "games/index.html" },
 			output: {
 				// Perf (Track C1): cytoscape (~350KB, graph tabs only) and the
 				// markdown stack (5 importing components) load on demand instead

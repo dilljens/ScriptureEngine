@@ -53,6 +53,7 @@ export default function MobileMenuDrawer({
           <MenuButton icon="📖" label="Wiki" onClick={onWiki} />
           <MenuButton icon="🎓" label="Studies" onClick={onStudies} />
           <MenuButton icon="📚" label="Learn" onClick={onLearn} />
+          <MenuButton icon="🎮" label="Games" href="/games/" />
         </div>
 
         {/* Tools Row */}
@@ -114,15 +115,16 @@ export default function MobileMenuDrawer({
   )
 }
 
-function MenuButton({ icon, label, onClick, badge }) {
+function MenuButton({ icon, label, onClick, badge, href }) {
+  const Element = href ? 'a' : 'button'
   return (
-    <button onClick={onClick}
+    <Element href={href} onClick={onClick}
       className="relative flex flex-col items-center justify-center gap-1 p-3 rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors cursor-pointer">
       {badge && (
         <span className="absolute top-1 right-1 text-[8px] px-1 py-0.5 rounded-full bg-indigo-500 text-white font-bold">{badge}</span>
       )}
-      <span className="text-xl">{icon}</span>
+      <span className="text-xl" aria-hidden="true">{icon}</span>
       <span className="text-[10px] font-medium text-neutral-500 dark:text-neutral-400">{label}</span>
-    </button>
+    </Element>
   )
 }

@@ -113,6 +113,30 @@ to the server, installs Python deps, copies nginx + systemd configs, and restart
 **Note:** The deploy script now also syncs `scripts/nginx-scripture.conf` and 
 `scripts/scripture-api.service` to the server automatically.
 
+### ScriptureEngine frontend only (including Idle Lab)
+
+Run from the ScriptureEngine checkout after the targeted frontend tests pass:
+
+```bash
+npm run test --prefix frontend -- idle-lab.spec.ts
+bash scripts/deploy-frontend.sh
+PLAYWRIGHT_BASE_URL=https://scriptureengine.org npm run test --prefix frontend -- idle-lab.spec.ts
+```
+
+This uses the existing Caddy static root. It verifies `/games/` before uploading
+the main app shell, retains old hashed assets for open sessions, and prints a
+remote rollback directory for overwritten files. To roll back, restore those
+files to `/var/www/scripture/frontend/dist/` with rsync (without `--delete`).
+It does not touch the API, data, or services. On first setup, install and
+validate `scripts/caddy-scriptureengine.conf` before hot-reloading Caddy so
+`/games/` resolves to the game entry instead of the main SPA.
+
+The game runtime is checked in at `frontend/games/`, pinned by
+`UPSTREAM_REVISION`. To update it from the neighboring Idle Lab clone, run
+`bash scripts/sync-idle-lab.sh ../idle-lab <commit>` and commit the resulting
+snapshot. Builds need neither a clone nor credentials for Idle Lab. Game saves
+stay in the browser; they do not use ScriptureEngine accounts.
+
 ### Inklomancer
 ```bash
 cd /home/dillon/_code/inklomancer && ./scripts/deploy.sh

@@ -93,6 +93,13 @@ export default function HebrewModePicker({ mode, onMode, activeGameId, onGame })
         ))}
       </div>
 
+      {mode === 'game' && (
+        <a href="/games/" className="mt-2 block min-h-[44px] rounded-xl border-2 border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:border-indigo-500 p-2.5">
+          <span className="block text-xs font-semibold text-neutral-800 dark:text-neutral-200">Idle Lab</span>
+          <span className="block text-[10px] text-neutral-600 dark:text-neutral-400">Factory, Defense, and Stick Swarm with optional Biblical Hebrew practice</span>
+        </a>
+      )}
+
       {/* Game shelf — only in game mode. One screen on phones: with a single
           playable game the shelf is desktop-only (switching is moot). */}
       {mode === 'game' && (

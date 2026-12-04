@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d151d">
+  <title>Idle Lab · ScriptureEngine</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="factory/game.css">
+  <link rel="stylesheet" href="defense/game.css">
+  <link rel="stylesheet" href="reverse-defense/game.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <main class="lab">
+    <p><a href="/">← Back to ScriptureEngine</a></p>
+    <header class="lab-header">
+      <div class="lab-brand">
+        <span class="lab-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M7 11h18l-9 15z M12 6h8 M10 9h12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
+        <div><p class="lab-overline">Three worlds · one app</p><h1>Idle Lab</h1></div>
+      </div>
+      <a class="lab-practice-link" href="#practice">Hebrew practice <span aria-hidden="true">↘</span></a>
+    </header>
+    <section class="lab-scene" aria-labelledby="game-title">
+      <div class="lab-heading">
+        <div><p class="lab-overline" id="game-category"></p><h2 id="game-title">Loading games…</h2></div>
+        <button id="advance" type="button" hidden>Test: +1 minute</button>
+      </div>
+      <p id="return-note" class="return-note" role="status">Games earn while you’re away.</p>
+      <div id="game"></div>
+    </section>
+    <details class="lab-study" id="practice">
+      <summary><span>Biblical Hebrew <small id="practice-count">Shared practice</small></span><span aria-hidden="true">א</span></summary>
+      <div class="study-body">
+        <div class="study-modes" aria-label="Practice type">
+          <button type="button" data-mode="passages" aria-pressed="true">Genesis</button>
+          <button type="button" data-mode="words" aria-pressed="false">Common words</button>
+          <button type="button" data-mode="check" aria-pressed="false">Reading check</button>
+        </div>
+        <h3 id="study-question"></h3>
+        <p id="study-verse" lang="he" dir="rtl"></p>
+        <p id="study-source" class="lab-overline"></p>
+        <details id="guide"><summary>Show a hint</summary><p id="study-hint"></p></details>
+        <div class="study-choices" id="study-choices"></div>
+        <p class="study-feedback" id="study-feedback" role="status"></p>
+        <button id="study-next" type="button" hidden>Next prompt</button>
+        <small>Practice follows you between games. The first correct answer on a study item gives one small bonus to the game you’re in.</small>
+      </div>
+    </details>
+    <p class="lab-foot" id="save-status">Saves stay on this device.</p>
+    <p class="lab-foot">Hebrew excerpts: public-domain WLC, with cantillation removed. Lemma data: <a href="https://github.com/openscriptures/morphhb">Open Scriptures Hebrew Bible</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p>
+    <noscript>This browser prototype needs JavaScript.</noscript>
+  </main>
+  <nav class="lab-tabs" aria-label="Switch game">
+    <div>
+      <button type="button" data-game="factory" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V9l6 4V9l6 4V9l6 4v7z M6 17h2m3 0h2m3 0h2"/></svg><span>Factory</span></button>
+      <button type="button" data-game="defense"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4v4h6V3h4v8l-3 2v8H8v-8l-3-2z M12 15v6"/></svg><span>Defense</span></button>
+      <button type="button" data-game="swarm"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2"/><path d="M12 7v7m-5-4 5 1 5-2m-9 12 4-7 5 7"/></svg><span>Stick Swarm</span></button>
+    </div>
+  </nav>
+</body>
+</html>
