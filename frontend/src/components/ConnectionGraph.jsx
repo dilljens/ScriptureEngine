@@ -246,6 +246,7 @@ export default function ConnectionGraph({ centerVerse, onNavigate, onOpenTab }) 
         componentSpacing: 100,
         gravity: 0.3,
       },
+      userZoomingEnabled: !window.matchMedia('(pointer: coarse)').matches,
       wheelSensitivity: 0.3,
       minZoom: 0.3,
       maxZoom: 4,

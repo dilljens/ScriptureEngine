@@ -113,6 +113,22 @@ to the server, installs Python deps, copies nginx + systemd configs, and restart
 **Note:** The deploy script now also syncs `scripts/nginx-scripture.conf` and 
 `scripts/scripture-api.service` to the server automatically.
 
+### ScriptureEngine API code only
+
+When a release changes only existing Python sources and does not need package,
+service, or corpus changes, run the relevant test gates and publish just the
+committed files:
+
+```bash
+bash scripts/deploy-api-code.sh web/routes/example.py lib/api/example.py
+```
+
+This backs up overwritten sources, restarts the API, and checks public health.
+It never rsyncs data or configuration. For a release with both API and frontend
+changes, publish and verify the API first, then use the frontend command below.
+To roll back, restore sources from the printed directory to `/var/www/scripture/`
+and restart `scripture-api`.
+
 ### ScriptureEngine frontend only (including Idle Lab)
 
 Run from the ScriptureEngine checkout after the targeted frontend tests pass:

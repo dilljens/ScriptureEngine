@@ -43,9 +43,8 @@ export default function MainContentView(props) {
     bookData, bookError, chatInitialMsg, collection,
     passageStudyRef, readingLessonId, poetryMode,
     studyWeek, userId,
-    setBookData, setBookError, setChatInitialMsg, setCollection,
+    setBookData, setBookError, setChatInitialMsg, setLibraryLocation,
     setPassageStudyRef, setReadingLessonId, setShowChat,
-    setStudyWeek,
     handleChatNavigate, handleChatOpenTab, handleOpenSplitPicker,
     navigateRef, studyFromCollection,
   } = props
@@ -81,17 +80,17 @@ export default function MainContentView(props) {
       return (
         <CfmStudyView
           week={studyWeek === 'current' ? null : studyWeek}
-          onBack={() => { setStudyWeek(null); setCollection(null) }}
-          onBrowse={() => { setStudyWeek(null); setCollection('cfm') }}
+          onBack={() => setLibraryLocation(null)}
+          onBrowse={() => setLibraryLocation('cfm')}
           onNavigate={(b, ch) => handleChatNavigate(b, ch)}
           onStudyInChat={studyFromCollection}
         />
       )
     }
     if (collection) {
-      return <CollectionView collection={collection} onBack={() => setCollection(null)} onStudyInChat={studyFromCollection} onStudy={(slug) => { setCollection(null); setStudyWeek(slug) }} />
+      return <CollectionView collection={collection} onBack={() => setLibraryLocation(null)} onStudyInChat={studyFromCollection} onStudy={slug => setLibraryLocation(null, slug)} />
     }
-    return <LibraryView bookData={bookData} bookError={bookError} onRetry={() => { setBookError(null); getBooks().then(r => { setBookData(r.data); window.__bookData = r.data }).catch(() => { setBookError('Still could not load.') }) }} onNavigate={handleChatNavigate} onOpenCollection={setCollection} onOpenStudy={() => { setCollection(null); setStudyWeek('current') }} />
+    return <LibraryView bookData={bookData} bookError={bookError} onRetry={() => { setBookError(null); getBooks().then(r => { setBookData(r.data); window.__bookData = r.data }).catch(() => { setBookError('Still could not load.') }) }} onNavigate={handleChatNavigate} onOpenCollection={setLibraryLocation} onOpenStudy={() => setLibraryLocation(null, 'current')} />
   }
   if (viewLevel === 'work' && viewRef) return <WorkView workId={viewRef} />
   if (viewLevel === 'book') return <BookView bookId={book} />

@@ -13,24 +13,44 @@ git -C "$source_repo" archive "$rev" -- \
     factory/game.{mjs,css} defense/game.{mjs,css} reverse-defense/game.{mjs,css} \
     | tar -xf - -C "$stage"
 
-# Apply the host title, return link, and visible text attribution.
-python3 - "$stage/index.html" <<'PY'
+# Apply ScriptureEngine's host chrome, visual skin, and study ordering.
+python3 - "$stage" <<'PY'
 from pathlib import Path
 import sys
 
-page = Path(sys.argv[1])
-html = page.read_text(encoding="utf-8")
-for original, replacement in (
+stage = Path(sys.argv[1])
+
+
+def apply(filename, replacements):
+    path = stage / filename
+    text = path.read_text(encoding="utf-8")
+    for original, replacement in replacements:
+        if text.count(original) != 1:
+            raise SystemExit(f"Idle Lab {filename} changed; update the ScriptureEngine integration: {original}")
+        text = text.replace(original, replacement, 1)
+    path.write_text(text, encoding="utf-8")
+
+
+apply("index.html", (
+    ('initial-scale=1, viewport-fit=cover', 'initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'),
     ("<title>Idle Lab</title>", "<title>Idle Lab · ScriptureEngine</title>"),
     ('<main class="lab">', '<main class="lab">\n    <p><a href="/">← Back to ScriptureEngine</a></p>'),
+    ('  <link rel="stylesheet" href="reverse-defense/game.css">',
+     '  <link rel="stylesheet" href="reverse-defense/game.css">\n  <link rel="stylesheet" href="../game-ui/game-ui.css">'),
     ('    <noscript>', '    <p class="lab-foot">Hebrew excerpts: public-domain WLC, with cantillation removed. Lemma data: '
      '<a href="https://github.com/openscriptures/morphhb">Open Scriptures Hebrew Bible</a> '
      '(<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p>\n    <noscript>'),
-):
-    if html.count(original) != 1:
-        raise SystemExit(f"Idle Lab markup changed; update the ScriptureEngine integration: {original}")
-    html = html.replace(original, replacement, 1)
-page.write_text(html, encoding="utf-8")
+))
+apply("app.mjs", (
+    ("import { entries, opening, transfer } from './biblical-hebrew.mjs';",
+     "import { entries, opening, transfer } from './biblical-hebrew.mjs';\n"
+     "import { nextStudyPrompt } from '../game-ui/study-order.mjs';\n"
+     "import { lockPageZoom } from '../src/lib/page-zoom.js';\n\nlockPageZoom();"),
+    ('const cursor = { passages: 0, words: 0, check: 0 };\n', ''),
+    ('  card = deck[cursor[mode] % deck.length];',
+     '  card = nextStudyPrompt(deck, lab.data.study, answered ? card : null);'),
+    ('  else { cursor[mode]++; drawQuestion(); }', '  else drawQuestion();'),
+))
 PY
 printf '%s\n' "$rev" > "$stage/UPSTREAM_REVISION"
 mkdir -p "$root/frontend/games"

@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import CardQueue from './CardQueue'
-import { lessonToCards } from '../lib/card-factory'
-import { currentSessionToken } from '../api'
+import { currentSessionToken, hebrewDeviceId } from '../api'
 import { fetchAudioUrl } from '../lib/audio-pool'
 
 /**
@@ -34,6 +33,51 @@ export default function PassageReader({ passageId, userId = 'default', onNavigat
   const audioRef = useRef(null)
   const [playingVerse, setPlayingVerse] = useState(null)
   const [coverage, setCoverage] = useState(null)  // server known-word %
+  const [minedWords, setMinedWords] = useState(new Set())  // surfaces mined into SRS this session
+  const [mining, setMining] = useState(false)
+  const [practiceError, setPracticeError] = useState('')
+  const wordKey = (surface, lemma) => lemma || surface
+
+  // Lookups are reading activity, not recall attempts.
+  // Fire-and-forget: reading must never block on the scheduler.
+  const postEncounter = (surface, verseId) => {
+    if (!verseId) return
+    try {
+      const token = currentSessionToken()
+      const owner = token ? userId : hebrewDeviceId()
+      fetch('/api/v1/hebrew/reading-encounter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ surface, verse_id: verseId || '', action: 'tapped', user_id: owner }),
+      }).catch(() => {})
+    } catch {}
+  }
+
+  const addWord = async (surface, lemma = '') => {
+    const token = currentSessionToken()
+    const query = new URLSearchParams({ word: surface, lemma, user_id: token ? userId : hebrewDeviceId() })
+    const r = await fetch(`/api/v1/hebrew/add-word?${query}`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    const d = await r.json()
+    if (!r.ok || !d.ok) throw new Error(d.detail || 'Could not add this word to review.')
+    return d.data
+  }
+
+  const mineWord = async ({ word, lemma }) => {
+    if (!word || mining) return
+    setMining(true)
+    setPracticeError('')
+    try {
+      await addWord(word, lemma)
+      setMinedWords(prev => new Set(prev).add(wordKey(word, lemma)))
+    } catch (e) {
+      setPracticeError(e.message)
+    } finally {
+      setMining(false)
+    }
+  }
 
   // Fetch audio data for all verses in passage
   useEffect(() => {
@@ -121,7 +165,7 @@ export default function PassageReader({ passageId, userId = 'default', onNavigat
     const { book, chapter } = passageInfo
     if (!book || !chapter) return
     const token = currentSessionToken()
-    const owner = token ? userId : 'default'
+    const owner = token ? userId : hebrewDeviceId()
     setCoverage(null)
     fetch(`/api/v1/hebrew/coverage?book=${encodeURIComponent(book)}&chapter=${chapter}&user_id=${encodeURIComponent(owner)}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -140,7 +184,7 @@ export default function PassageReader({ passageId, userId = 'default', onNavigat
   useEffect(() => {
     if (!userId) return
     const token = currentSessionToken()
-    const owner = token ? userId : 'default'
+    const owner = token ? userId : hebrewDeviceId()
     fetch(`/api/v1/learn/modules?user_id=${encodeURIComponent(owner)}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
@@ -182,7 +226,9 @@ export default function PassageReader({ passageId, userId = 'default', onNavigat
 
   // Look up a word's definition + morphology (POS, prefixes) from its verse
   const lookupWord = async (word, verseId) => {
+    setPracticeError('')
     const cleaned = word.replace(/[^\u0590-\u05fe]/g, '')
+    if (cleaned) postEncounter(cleaned, verseId)
     const base = {
       word: cleaned,
       verse_id: verseId || null,
@@ -203,6 +249,7 @@ export default function PassageReader({ passageId, userId = 'default', onNavigat
           if (gram) {
             base.pos = gram.pos || ''
             base.morph = gram.morph || ''
+            base.lemma = gram.lemma || ''
             // prefix: the surface form is "prefix/root" — split on '/'
             const parts = (gram.hebrew || '').split('/')
             if (parts.length > 1) {
@@ -216,12 +263,15 @@ export default function PassageReader({ passageId, userId = 'default', onNavigat
       const r = await fetch(`/api/v1/lexicon/search?q=${encodeURIComponent(cleaned)}&limit=1`)
       const d = await r.json()
       if (d.ok && d.data?.results?.length > 0) {
-        const entry = d.data.results[0]
-        base.definition = entry.definition || base.definition
-        base.lemma = entry.lemma || base.lemma
-        base.root = entry.root_letters || base.root
-        base.transliteration = entry.transliteration || base.transliteration
-        base.frequency = entry.frequency || base.frequency
+        const verseLemma = String(base.lemma).split('/').at(-1).trim()
+        const entry = d.data.results.find(entry => !verseLemma || String(entry.lemma) === verseLemma)
+        if (entry) {
+          base.definition = entry.definition || base.definition
+          base.lemma = base.lemma || entry.lemma || ''
+          base.root = entry.root_letters || base.root
+          base.transliteration = entry.transliteration || base.transliteration
+          base.frequency = entry.frequency || base.frequency
+        }
       } else {
         // No /api/v1/strongs route exists — the lexicon miss above is the
         // final word; leave the grammar-derived definition as-is.
@@ -261,21 +311,37 @@ export default function PassageReader({ passageId, userId = 'default', onNavigat
     } catch {}
   }
 
-  // Add unknown words to practice queue
-  const generatePractice = () => {
+  // Add unknown words to practice queue — mined via add-word so every
+  // card carries a node_id and ratings persist into FSRS (schedulable).
+  const generatePractice = async () => {
     const unknown = tokens.filter(t => !t.known && t.cleaned.length > 1)
       .slice(0, 10)
-    const cards = unknown.map((t, i) => ({
-      id: `passage-vocab-${i}`,
-      type: 'vocab',
-      data: {
-        word: t.word,
-        language: 'hebrew',
-        verse_ref: t.verse_id,
-      },
-    }))
+    setPracticeError('')
+    const cards = []
+    const seen = new Set()
+    for (let i = 0; i < unknown.length; i++) {
+      const t = unknown[i]
+      let added
+      try { added = await addWord(t.cleaned) } catch { continue }
+      const nodeId = added.node_id
+      if (!nodeId || seen.has(nodeId)) continue
+      seen.add(nodeId)
+      cards.push({
+        id: `passage-vocab-${i}`,
+        type: 'vocab',
+        node_id: nodeId,
+        data: {
+          ...added.vocabulary,
+          word: t.word,
+          language: 'hebrew',
+          verse_ref: t.verse_id,
+          node_id: nodeId,
+        },
+      })
+    }
     setPracticeCards(cards)
-    setShowCards(true)
+    if (cards.length) setShowCards(true)
+    else setPracticeError('No review cards could be prepared for these words.')
   }
 
   if (loading) return <div className="p-8 text-center text-sm text-neutral-400 animate-pulse">Loading passage…</div>
@@ -295,6 +361,21 @@ export default function PassageReader({ passageId, userId = 'default', onNavigat
           cards={practiceCards}
           title="Passage Vocabulary"
           emptyMessage="No new words to learn!"
+          onRate={async (card, val) => {
+            const nodeId = card?.node_id || card?.data?.node_id || ''
+            if (!nodeId) return undefined
+            try {
+              const token = currentSessionToken()
+              const owner = token ? userId : hebrewDeviceId()
+              const response = await fetch('/api/v1/hebrew/fsrs/review', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+                body: JSON.stringify({ node_id: nodeId, rating: val, user_id: owner, card_mode: '' }),
+              })
+              if (!response.ok || !(await response.json()).ok) return null
+            } catch { return null }
+            return undefined
+          }}
         />
       </div>
     )
@@ -423,23 +504,43 @@ export default function PassageReader({ passageId, userId = 'default', onNavigat
               </button>
             </div>
             <p className="text-sm text-neutral-700 dark:text-neutral-300">{selectedWord.definition}</p>
+            {selectedWord.transliteration && (
+              <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400 mt-1" title="Visual speaking guide — say it like this">
+                [{selectedWord.transliteration}] 🔊
+              </p>
+            )}
             <div className="flex flex-wrap gap-2 mt-2 text-[10px] text-neutral-400">
               {selectedWord.lemma && <span>Strong's: {selectedWord.lemma}</span>}
               {selectedWord.root && <span>Root: {selectedWord.root}</span>}
               {selectedWord.transliteration && <span>{selectedWord.transliteration}</span>}
               {selectedWord.frequency && <span>Occurrences: {selectedWord.frequency}</span>}
             </div>
+            {practiceError && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{practiceError}</p>}
+            {minedWords.has(wordKey(selectedWord.word, selectedWord.lemma)) ? (
+              <p className="mt-3 w-full py-1.5 rounded-lg text-xs font-medium text-center bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300">
+                ✓ Mined — in your review queue
+              </p>
+            ) : (
+            <button onClick={() => {
+              mineWord(selectedWord)
+            }}
+              disabled={mining}
+              className="mt-3 w-full py-1.5 rounded-lg text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer transition-colors">
+              {mining ? 'Mining…' : '+ Mine this word (adds to reviews)'}
+            </button>
+            )}
             <button onClick={() => {
               // Add this word to practice cards
               setSelectedWord(null)
             }}
-              className="mt-3 w-full py-1.5 rounded-lg text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer transition-colors">
-              Add to vocabulary practice
+              className="mt-2 w-full py-1.5 rounded-lg text-xs font-medium bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-700 cursor-pointer transition-colors">
+              Keep reading →
             </button>
           </div>
         </div>
       )}
 
+      {!selectedWord && practiceError && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{practiceError}</p>}
       {/* Stats */}
       <div className="mt-4 flex items-center gap-4 text-[10px] text-neutral-400">
         <span>Known: {tokens.filter(t => t.known).length}/{tokens.length}</span>

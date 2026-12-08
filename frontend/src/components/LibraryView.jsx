@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useTabs } from '../tabContext'
+import { revealGridItem } from '../lib/reveal-grid-item'
 import { getCfmCollections } from '../api'
 
 export const WORK_LABEL = {
@@ -37,10 +38,16 @@ const workCardColors = {
 }
 
 export default function LibraryView({ bookData, onNavigate, bookError, onRetry, onOpenCollection, onOpenStudy }) {
-  const { goToWork: ctxGoToWork, goToBook, currentTab, viewRef } = useTabs()
+  const { goToWork: ctxGoToWork, currentTab, viewRef } = useTabs()
   const works = bookData?.works || []
-  const focusedWorkId = viewRef || works[0]?.id || null
   const [collections, setCollections] = useState(null)
+  useEffect(() => {
+    let cancelled = false
+    getCfmCollections()
+      .then(r => { if (!cancelled && r.data) setCollections(r.data) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
 
   // Error state with retry
   if (bookError) {
@@ -57,30 +64,7 @@ export default function LibraryView({ bookData, onNavigate, bookError, onRetry, 
     )
   }
 
-  // Works where "books" are really chapters/sections (single-chapter books).
-  // D&C: 138 sections, each stored as a 1-chapter "book" — skip book list.
-  const FLAT_WORKS = new Set(['dc'])
-
-  const goToWork = (workId) => {
-    const w = works.find(wi => wi.id === workId)
-    if (!w) return
-    if (FLAT_WORKS.has(workId) && w.books?.[0]) {
-      // Jump straight to the first section/chapter
-      goToBook(currentTab?.id, w.books[0].id, w.title || workId)
-    } else {
-      // Show book list (WorkView) — pass first book ID so breadcrumb works
-      ctxGoToWork(currentTab?.id, w.id, w.title || w.id, w.books?.[0]?.id)
-    }
-  }
-
-  // Load collection counts (52 lessons / 375 talks) for the study collection cards
-  useEffect(() => {
-    let cancelled = false
-    getCfmCollections()
-      .then(r => { if (!cancelled && r.data) setCollections(r.data) })
-      .catch(() => {})
-    return () => { cancelled = true }
-  }, [])
+  const goToWork = w => ctxGoToWork(currentTab?.id, w.id, w.title || w.id, w.books?.[0]?.id)
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-8">
@@ -88,10 +72,11 @@ export default function LibraryView({ bookData, onNavigate, bookError, onRetry, 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {works.map((w) => {
           const colors = workCardColors[w.id] || { bg: 'bg-neutral-50 dark:bg-neutral-800', border: 'border-neutral-200 dark:border-neutral-700', hover: 'hover:bg-neutral-100 dark:hover:bg-neutral-700/50', badge: 'bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-400', icon: '📚' }
-          const isFocused = w.id === focusedWorkId
+          const isFocused = w.id === viewRef
           return (
-            <button key={w.id} onClick={() => goToWork(w.id)}
-              className={`flex flex-col gap-2 p-5 rounded-xl border-2 transition-all cursor-pointer text-left
+            <button key={w.id} onClick={() => goToWork(w)}
+              ref={isFocused ? revealGridItem : undefined} aria-current={isFocused ? 'location' : undefined}
+              className={`scroll-my-24 flex flex-col gap-2 p-5 rounded-xl border-2 transition-all cursor-pointer text-left
                 ${isFocused
                   ? `${colors.bg} ${colors.border} shadow-md -translate-y-0.5 ring-2 ring-blue-400 dark:ring-blue-500`
                   : `${colors.bg} border-neutral-200 dark:border-neutral-700 ${colors.hover} hover:shadow-md hover:-translate-y-0.5`
@@ -107,7 +92,7 @@ export default function LibraryView({ bookData, onNavigate, bookError, onRetry, 
                 </span>
                 {w.id && <span className="text-[9px] text-neutral-400 dark:text-neutral-500">{WORK_LABEL[w.id] || w.id}</span>}
               </div>
-              {isFocused && <span className="text-[10px] text-blue-600 dark:text-blue-400 font-medium mt-1">Press Enter or click to browse →</span>}
+              {isFocused && <span aria-hidden="true" className="text-xs text-blue-700 dark:text-blue-300 font-medium mt-1">Last visited</span>}
             </button>
           )
         })}

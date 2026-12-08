@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useTabs } from '../tabContext'
+import { revealGridItem } from '../lib/reveal-grid-item'
 
 export default function WorkView({ workId }) {
-  const { goToBook, currentTab } = useTabs()
+  const { goToBook, goToChapter, currentTab } = useTabs()
+  const returnBook = currentTab?.returnTo
   const [search, setSearch] = useState('')
   const [sel, setSel] = useState(0)
   const inputRef = useRef(null)
@@ -20,7 +22,11 @@ export default function WorkView({ workId }) {
 
   useEffect(() => { setSel(0) }, [search])
 
-  const go = (b) => { goToBook(currentTab?.id, b.id, b.title); setSearch('') }
+  const go = (b) => {
+    if (workId === 'dc') goToChapter(currentTab?.id, b.id, Number(b.id.slice(2)), b.title)
+    else goToBook(currentTab?.id, b.id, b.title)
+    setSearch('')
+  }
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-6">
@@ -41,9 +47,11 @@ export default function WorkView({ workId }) {
       <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
         {filtered.map((b, i) => (
           <button key={b.id} onClick={() => go(b)}
-            className={`text-left px-4 py-3 rounded-lg border transition-all cursor-pointer ${i === sel ? 'bg-blue-50 dark:bg-blue-900/30 border-blue-400 dark:border-blue-600 shadow-sm' : 'bg-white dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 hover:bg-blue-50 dark:hover:bg-blue-900/20 hover:border-blue-300'}`}>
+            ref={b.id === returnBook ? revealGridItem : undefined} aria-current={b.id === returnBook ? 'location' : undefined}
+            className={`scroll-my-24 text-left px-4 py-3 rounded-lg border transition-colors cursor-pointer ${b.id === returnBook ? 'bg-blue-100 dark:bg-blue-950 border-blue-500 ring-1 ring-blue-500' : search && i === sel ? 'bg-blue-50 dark:bg-blue-900/30 border-blue-400' : 'bg-white dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 hover:bg-blue-50 dark:hover:bg-blue-900/20 hover:border-blue-300'}`}>
             <span className="text-sm font-medium text-neutral-800 dark:text-neutral-200">{b.title}</span>
             <span className="text-[10px] text-neutral-400 dark:text-neutral-500 font-mono ml-2">{b.id}</span>
+            {b.id === returnBook && <span aria-hidden="true" className="ml-2 text-xs font-medium text-blue-800 dark:text-blue-300">Last visited</span>}
           </button>
         ))}
       </div>

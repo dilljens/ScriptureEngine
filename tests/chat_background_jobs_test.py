@@ -148,6 +148,7 @@ def test_job_poll_unknown_job(client):
 
 
 def test_job_saves_assistant_to_conversation(client, monkeypatch):
+    from lib.api.conversations import add_message
     from lib.db import get_db
 
     session_id = "test-session-jobs"
@@ -163,8 +164,9 @@ def test_job_saves_assistant_to_conversation(client, monkeypatch):
                      (session_id, "jobs test"))
         conn.commit()
     except Exception as e:
-        conn.close()
         pytest.skip(f"conversation_sessions unavailable: {e}")
+    finally:
+        conn.close()
 
     _stub_no_tools(monkeypatch)
     fake_http = FakeHttpClient([FakeResp(_complete_stream("saved answer"))])
@@ -179,15 +181,21 @@ def test_job_saves_assistant_to_conversation(client, monkeypatch):
     data = _poll_until(client, job_id)
     assert data["status"] == "done"
 
+    conn = get_db()
     try:
-        conn = get_db()
         row = conn.execute(
-            "SELECT role, content, metadata_json FROM conversation_messages WHERE session_id=? ORDER BY id DESC LIMIT 1",
+            "SELECT id, role, content, metadata_json FROM conversation_messages WHERE session_id=?",
             (session_id,),
         ).fetchone()
+        assert row is not None, "assistant message not saved"
+        assert row["role"] == "assistant"
+        assert row["content"] == "saved answer"
+        client_id = f"job-{job_id}"
+        assert json.loads(row["metadata_json"])["client_message_id"] == client_id
+        fallback = add_message(conn, session_id, "assistant", row["content"], {"client_message_id": client_id})
+        assert fallback["id"] == row["id"]
+        assert conn.execute(
+            "SELECT count(*) FROM conversation_messages WHERE session_id=?", (session_id,),
+        ).fetchone()[0] == 1
+    finally:
         conn.close()
-    except Exception:
-        pytest.skip("conversation_messages unavailable")
-    assert row is not None, "assistant message not saved"
-    assert row["role"] == "assistant"
-    assert "saved answer" in row["content"]

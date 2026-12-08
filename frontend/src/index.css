@@ -2,6 +2,21 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Scale reading and chat content without enlarging the fixed navigation chrome. */
+p.study-verse-body { font-size: calc(1rem * var(--study-text-scale, 1)); }
+.study-verse-hebrew { font-size: calc(1.05rem * var(--study-text-scale, 1)); }
+p.study-verse-line,
+div.chat-message,
+.chat-message :is(p, ul, ol, h2, h3, blockquote, table) {
+  font-size: calc(0.875rem * var(--study-text-scale, 1));
+}
+.chat-message h1 { font-size: calc(1rem * var(--study-text-scale, 1)); }
+.chat-message :is(pre, code) { font-size: calc(0.75rem * var(--study-text-scale, 1)); }
+input.chat-composer { font-size: max(1rem, calc(1rem * var(--study-text-scale, 1))); }
+@media (min-width: 640px) {
+  p.study-verse-body, input.chat-composer { font-size: calc(0.875rem * var(--study-text-scale, 1)); }
+}
+
 /* ── Mobile interaction defaults (HIG / Material / WCAG mobile) ── */
 
 /* Kill the gray tap flash once; every tappable gets its own :active style */
@@ -9,9 +24,10 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Remove the 300ms tap delay on interactive elements */
-button, a, [role="button"], input, select, textarea, summary {
-  touch-action: manipulation;
+/* Allow ordinary scrolling, but not pinch or double-tap page zoom.
+   `manipulation` would explicitly allow pinch. */
+html, body, button, a, [role="button"], input, select, textarea, summary {
+  touch-action: pan-x pan-y;
 }
 
 /* Buttons are controls, not text: no selection callout on long-press */

@@ -1,0 +1,188 @@
+/* ScriptureEngine skin for the vendored Idle Lab runtime. Each board keeps
+   its original hit geometry and state; the artwork and UI are ours. */
+html, body { touch-action: pan-x pan-y; }
+body {
+  --bg: #15181a;
+  --surface: #202629;
+  --line: #495659;
+  --fg: #f3ede3;
+  --muted: #bdc1bc;
+  --accent: #eabc79;
+  --display: ui-monospace, Consolas, monospace;
+  background: var(--bg);
+}
+body[data-current-game="defense"] { --bg: #151e18; --surface: #222d24; --accent: #efc780; --display: Georgia, serif; }
+body[data-current-game="swarm"] { --bg: #211d19; --surface: #312a22; --accent: #efc078; --display: Georgia, serif; }
+.lab { width: min(100%, 72rem); }
+.lab > p:first-child { font-size: .75rem; }
+.lab > p:first-child a { color: var(--muted); text-underline-offset: .2em; }
+.lab-header { margin: .65rem 0 1.1rem; padding-bottom: .7rem; border-bottom: 1px solid var(--line); }
+.lab-header h1 { font-size: 1rem; letter-spacing: .03em; }
+.lab-mark { min-width: 2rem; border-radius: 4px; }
+.lab-mark svg { width: 1.35rem; }
+.lab-header .lab-overline { display: none; }
+.lab-heading h2 { font-family: var(--display); font-size: clamp(1.75rem, 5vw, 3rem); letter-spacing: -.03em; }
+.lab-practice-link { padding: .55rem .8rem; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; text-decoration: none; }
+.return-note { font-size: .78rem; margin: .35rem 0 .8rem; }
+.lab-study { border-radius: 6px; }
+.lab-tabs { background: var(--surface); }
+.lab-tabs button { flex-direction: row; gap: .45rem; border-radius: 4px; }
+.lab-tabs button[aria-current] { background: color-mix(in srgb, var(--accent) 13%, var(--surface)); border-color: var(--accent); }
+.lab-tabs svg { flex: 0 0 1.1rem; }
+
+/* Orbital Junkyard / Factorio: steel panels, machine strip and hotbar. */
+.ojf {
+  --ojf-line: #555a54;
+  --ojf-panel: #282d2d;
+  --ojf-panel-2: #343735;
+  --ojf-text: #f0eadb;
+  --ojf-muted: #c1c5ba;
+  --ojf-teal: #a9caaa;
+  --ojf-amber: #eac081;
+  --ojf-blue: #b9c9d7;
+  --ojf-pink: #dc9b76;
+  background: #232725;
+  border: 1px solid var(--ojf-line);
+  border-radius: 5px;
+  padding: clamp(.55rem, 1.4vw, 1rem);
+  gap: .55rem;
+}
+.ojf-head { flex-direction: row; align-items: center; }
+.ojf-bank, .ojf-viz, .ojf-stage, .ojf-buy, .ojf-doctrine, .ojf-doc { border-radius: 3px; }
+.ojf-bank { padding: .2rem .55rem; background: #141817; }
+.ojf-credits, .ojf-rate, .ojf-buy-cost, .ojf-buf { font-family: ui-monospace, monospace; }
+.ojf-kicker { font-size: .76rem; }
+.ojf-viz { background: url('./salvage-yard.svg') center / 100% 100% no-repeat #171b1b; }
+.ojf-orbit, .ojf-planet, .ojf-ring, .ojf-spin { display: none; }
+.ojf-node > rect:first-child { rx: 3px; fill: #313836; }
+.ojf-stages, .ojf-shop { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+.ojf-stage { background: #2d322f; padding: .6rem .65rem; }
+.ojf-stage-top { flex-wrap: wrap; }
+.ojf-chip { white-space: normal; line-height: 1.2; border-radius: 3px; padding: .18rem .3rem; }
+.ojf-chip::before { flex: 0 0 5px; height: 5px; }
+.ojf-bar { border-radius: 2px; }
+.ojf-buy {
+  align-items: start; flex-direction: column; justify-content: center;
+  gap: .1rem; border: 1px solid #929080; background: linear-gradient(#4b4f46, #373d36);
+  box-shadow: inset 0 -3px #242722; padding: .45rem .65rem;
+}
+.ojf-buy:disabled { opacity: .8; border-color: #666b64; }
+.ojf-doctrine { background: #1a1e1b; border: 1px solid var(--ojf-line); }
+.ojf-doc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+.ojf-doc { background: #343934; padding: .5rem; }
+.ojf-doc:disabled:not([data-chosen="true"]) { opacity: .8; }
+
+/* Mothlight / Kingdom Rush: field map, battlefield HUD and build tray. */
+.mtl-root {
+  --mtl-ink: #fcf2d7;
+  --mtl-muted: #d0d9c7;
+  --mtl-line: #686a51;
+  --mtl-mint: #b5d3ad;
+  --mtl-rose: #ecab8a;
+  --mtl-panel: #293328;
+  max-width: none; background: #222a21; border: 1px solid #758367; border-radius: 8px;
+  padding: clamp(.55rem, 1.4vw, 1rem);
+}
+.mtl-shell { gap: .55rem; }
+.mtl-head { align-items: center; }
+.mtl-chips { gap: .3rem; }
+.mtl-chip { background: #18221a; border-radius: 4px; padding: .2rem .55rem; font: 600 .75rem/1.4 system-ui, sans-serif; }
+.mtl-motes b { font-variant-numeric: tabular-nums; }
+.mtl-chip[data-mode], .mtl-chip[data-core] { border-color: #7d8763; }
+.mtl-map svg {
+  background: url('./mothlight-forest.svg') center / 100% 100% no-repeat #35513e;
+  border: 2px solid #927a51; border-radius: 6px; box-shadow: none;
+}
+.mtl-map svg > rect { fill: transparent; }
+.mtl-stars { display: none; }
+.mtl-trail-glow { stroke: #2b3024; stroke-width: 40; }
+.mtl-trail { stroke: #a7895b; stroke-width: 31; stroke-dasharray: none; opacity: 1; }
+.mtl-pad { fill: #27392b; stroke: #eadbb0; stroke-width: 2; }
+.mtl-tower-body { stroke-width: 3; }
+.mtl-panel { gap: .4rem; grid-template-columns: minmax(11rem, .65fr) minmax(0, 1.35fr); }
+.mtl-waves, .mtl-sockets { border-radius: 5px; padding: .65rem; }
+.mtl-root h2 { color: #ebcd94; margin: 0 0 .4rem; letter-spacing: .11em; }
+.mtl-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem; }
+.mtl-card { border-radius: 4px; padding: .55rem; background: #202920; }
+.mtl-card h3 { letter-spacing: .08em; }
+.mtl-card-status, .mtl-hint, .mtl-log { font-family: system-ui, sans-serif; }
+.mtl-card-status { min-height: 0; }
+.mtl-btn { animation: none; border-radius: 4px; box-shadow: inset 0 -3px #0003; }
+.mtl-btn.mtl-farm { background: #bccea7; }
+.mtl-small { background: #414b39; }
+.mtl-small.mtl-up { background: #634836; }
+.mtl-btn:disabled { filter: saturate(.45); opacity: .8; }
+.mtl-log { min-height: 0; margin-top: .55rem; }
+.mtl-log:empty { display: none; }
+
+/* Stick Swarm / Stick War: side-on battlefield and unit command strip. */
+.stick-swarm {
+  --ss-ink: #f7ecd5;
+  --ss-paper: #302922;
+  --ss-accent: #efba70;
+  --ss-moss: #d0b99d;
+  max-width: none; font-family: system-ui, sans-serif;
+  padding: clamp(.55rem, 1.4vw, 1rem); border: 1px solid #958062; border-radius: 5px;
+  box-shadow: none;
+}
+.stick-swarm .ss-top { align-items: center; border-color: #6c5a44; }
+.stick-swarm .ss-wallet { color: var(--ss-accent); background: #201b17; padding: .05rem .55rem; border: 1px solid #6c5a44; }
+.stick-swarm .ss-statusline { background: #211d19; padding: .45rem; margin: .4rem 0; }
+.stick-swarm .ss-progress { border-color: #8c7152; border-radius: 2px; }
+.stick-swarm .ss-progress i { background: #d38358; }
+.stick-swarm .ss-scene { background: url('./siege-valley.svg') center / 100% 100% no-repeat #777d72; border-color: #a58e6d; border-radius: 4px; }
+.stick-swarm .ss-scene > rect { fill: transparent; }
+.stick-swarm .ss-lane { stroke: #f1d9ad; opacity: .5; }
+.stick-swarm .ss-wall, .stick-swarm .ss-base .ss-tower { fill: #574d40; stroke: #302722; stroke-width: 3; }
+.stick-swarm .ss-base.ss-boss .ss-tower { fill: #624638; }
+.stick-swarm .ss-base.ss-cleared .ss-tower { fill: #776d5d; }
+.stick-swarm .ss-base.ss-active .ss-tower { fill: #76554b; stroke: #382e29; }
+.stick-swarm .ss-base.ss-boss.ss-active .ss-tower { fill: #72483d; }
+.stick-swarm .ss-fortlabel, .stick-swarm .ss-num { fill: #f1d9ad; paint-order: stroke fill; stroke: #41342b; stroke-width: 2; }
+.stick-swarm .ss-lanelabel { fill: #f1d9ad; font-size: 13px; }
+.stick-swarm .ss-unit { stroke: #211b18; stroke-width: 3.5; }
+.stick-swarm .ss-unit circle { fill: #241c19; }
+.stick-swarm .ss-unit .ss-shield { fill: #b56d46; fill-opacity: 1; }
+.stick-swarm .ss-offline:empty { display: none; }
+.stick-swarm .ss-route, .stick-swarm .ss-ups { display: grid; gap: .35rem; }
+.stick-swarm .ss-route { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.stick-swarm .ss-ups { grid-template-columns: repeat(5, minmax(0, 1fr)); margin: .45rem 0 0; }
+.stick-swarm .ss-route button, .stick-swarm .ss-up {
+  background: #473a2d; border: 1px solid #816749; border-radius: 4px; box-shadow: inset 0 -3px #0003;
+}
+.stick-swarm .ss-route button { padding-inline: .2rem; }
+.stick-swarm .ss-route button[aria-pressed='true'] { color: #241b13; background: #dab17a; border-color: #edca90; }
+.stick-swarm .ss-up:hover:not(:disabled) { background: #5c4834; box-shadow: inset 0 -3px #0003; }
+.stick-swarm .ss-up:disabled { opacity: .75; }
+
+@media (min-width: 960px) {
+  .ojf { grid-template-columns: minmax(0, 1fr) 14rem; align-items: start; }
+  .ojf-head, .ojf-doctrine, .ojf-status { grid-column: 1 / -1; }
+  .ojf-stages { grid-template-columns: minmax(0, 1fr); grid-column: 2; grid-row: 2 / 4; align-self: stretch; }
+  .ojf-stage { gap: .25rem; }
+  .ojf-shop { grid-column: 1; }
+
+  .mtl-shell { grid-template-columns: minmax(0, 1fr) 15rem; align-items: start; }
+  .mtl-head { grid-column: 1 / -1; }
+  .mtl-panel, .mtl-cards { grid-template-columns: minmax(0, 1fr); }
+
+  .stick-swarm .ss-scene { width: min(100%, 55rem); margin-inline: auto; }
+}
+@media (max-width: 720px) {
+  .mtl-panel { grid-template-columns: 1fr; }
+  .stick-swarm .ss-ups { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 500px) {
+  .lab-tabs button { flex-direction: column; gap: .15rem; }
+  .ojf-stage { padding: .45rem .35rem; }
+  .ojf-stage-title, .ojf-buf, .ojf-sub { overflow-wrap: anywhere; }
+  .ojf-stage-title { font-size: .68rem; }
+  .ojf-rate { font-size: .82rem; }
+  .ojf-buy-name, .ojf-buy-cost { font-size: .72rem; }
+  .ojf-buy { padding-inline: .35rem; }
+  .ojf-doc-note { font-size: .7rem; }
+  .mtl-card-actions { display: grid; grid-template-columns: 1fr; gap: .25rem; }
+  .mtl-card-actions button { padding-inline: .25rem; }
+  .stick-swarm .ss-up { padding: .4rem; }
+  .stick-swarm .ss-upname { overflow-wrap: anywhere; }
+}

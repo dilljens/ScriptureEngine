@@ -18,6 +18,7 @@ import { copyText } from '../lib/clipboard'
 import { prefetchChapter, bookChapterOf } from '../lib/chapterCache'
 import { parseStandardRef, resolveBook } from '../refParser'
 import { canonicalBookId } from '../bookNames'
+import { isWelcome, mergeMessages } from '../lib/chat-messages'
 
 // ── Cross-instance message delivery ──
 // The inline chat tab unmounts when the user navigates away mid-stream. The
@@ -44,25 +45,6 @@ function mkMsg(role, content, extra = {}) {
     timestamp: new Date().toISOString(),
     ...extra,
   }
-}
-
-const isWelcome = (m) => m.role === 'assistant' && typeof m.content === 'string' && m.content.startsWith("I'm connected to the scripture engine")
-
-// Dedup/merge two message lists by (role, content, timestamp). Welcome
-// messages are dropped (each instance re-adds its own on restore).
-export function mergeMessages(primary, secondary) {
-  const seen = new Set()
-  const primaryContent = new Set(primary.filter(m => !m?.pending).map(m => `${m.role}|${m.content}`))
-  const out = []
-  for (const m of [...primary, ...secondary]) {
-    if (isWelcome(m)) continue
-    if (m.pending && primaryContent.has(`${m.role}|${m.content}`)) continue
-    const key = `${m.role}|${m.timestamp}|${m.content}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    out.push(m)
-  }
-  return out
 }
 
 // ── Verse ref detection ──
@@ -335,7 +317,7 @@ export default function ChatPanel({ open, onClose, onNavigate, onOpenTab, initia
   const [showRecent, setShowRecent] = useState(false)
   const [recentSessions, setRecentSessions] = useState([])
   const [loadingRecent, setLoadingRecent] = useState(false)
-  const [restoring, setRestoring] = useState(false)
+  const [restoring, setRestoring] = useState(open)
   const [activeVerse, setActiveVerse] = useState(null) // {ref} — open in the VersePopup drawer
   const [editingIdx, setEditingIdx] = useState(null)   // index of user message being edited, or null
   const [editText, setEditText] = useState('')          // text while editing
@@ -382,27 +364,22 @@ export default function ChatPanel({ open, onClose, onNavigate, onOpenTab, initia
   const streamingThinkingRef = useRef('')  // ref accumulator for onDone closure freshness
   const requestSeqRef = useRef(0)       // monotonically increasing per request — stale callbacks bail
   const messagesRef = useRef([])        // latest messages for save/restore callbacks
-  const messagesEndRef = useRef(null)
+  const messagesScrollRef = useRef(null)
   const inputRef = useRef(null)
   const sessionRef = useRef(null)
   const abortRef = useRef(null)
   const titleSet = useRef(false)
   const nearBottomRef = useRef(true)    // autoscroll only when the user is near the bottom
-  const draftTimer = useRef(null)       // debounce for draft persistence
-  // Mirror the input box to localStorage (per session) so a tab switch or
-  // reload never eats a half-typed question. Cleared on send.
-  const queueDraftSave = useCallback((text) => {
-    clearTimeout(draftTimer.current)
+  // Save on edit so switching tabs immediately after typing keeps the draft.
+  const saveDraft = useCallback((text) => {
     const sid = sessionRef.current
     if (!sid) return
-    draftTimer.current = setTimeout(() => {
-      try {
-        if (text) localStorage.setItem(DRAFT_PREFIX + sid, text)
-        else localStorage.removeItem(DRAFT_PREFIX + sid)
-      } catch {}
-    }, 400)
+    try {
+      if (text) localStorage.setItem(DRAFT_PREFIX + sid, text)
+      else localStorage.removeItem(DRAFT_PREFIX + sid)
+    } catch {}
   }, [])
-  useEffect(() => () => { clearTimeout(draftTimer.current); clearTimeout(shareFlagTimer.current) }, [])
+  useEffect(() => () => { clearTimeout(shareFlagTimer.current) }, [])
 
   const switchChatMode = useCallback((nextMode) => {
     const normalized = normalizeChatMode(nextMode)
@@ -554,13 +531,14 @@ export default function ChatPanel({ open, onClose, onNavigate, onOpenTab, initia
   // ── Initialize session on mount ──
   useEffect(() => {
     if (!open) return
+    let disposed = false
 
     // A finished instance of the same session may push its final message list
     // after we've already restored (e.g. tab switch mid-stream). Merge it in.
     const unsub = subscribeRestore((sid, incoming) => {
       if (sid !== sessionRef.current) return
       setMessages(prev => {
-        const merged = mergeMessages(prev, incoming)
+        const merged = [...prev.filter(isWelcome), ...mergeMessages(prev, incoming)]
         messagesRef.current = merged
         return merged
       })
@@ -572,6 +550,7 @@ export default function ChatPanel({ open, onClose, onNavigate, onOpenTab, initia
       if (storedId) {
         try {
           const res = await conversationGet(storedId)
+          if (disposed) return
           if (res.ok && res.data) {
             const s = res.data
             setSessionId(storedId)
@@ -598,7 +577,7 @@ export default function ChatPanel({ open, onClose, onNavigate, onOpenTab, initia
                 for (const message of pending) {
                   try {
                     const result = await conversationAddMessage(storedId, message.role, message.content, {
-                      client_message_id: message.clientId,
+                      ...message.metadata, client_message_id: message.clientId,
                     })
                     if (!result?.ok) throw new Error(result?.error || 'Message replay failed')
                     removeSnapshotMessage(storedId, message)
@@ -623,16 +602,19 @@ export default function ChatPanel({ open, onClose, onNavigate, onOpenTab, initia
             return
           }
         } catch {}
+        if (disposed) return
         clearSessionId()
       }
 
       try {
         const res = await conversationCreate({ title: 'Chat Session', created_by: userId.current })
+        if (disposed) return
         if (res.ok && res.data) {
           setSessionId(res.data.id)
           saveSessionId(res.data.id)
         }
       } catch {}
+      if (disposed) return
 
       const welcome = mkMsg('assistant', welcomeMessage())
       setMessages([welcome])
@@ -644,8 +626,9 @@ export default function ChatPanel({ open, onClose, onNavigate, onOpenTab, initia
         setTimeout(() => sendMessage(initialMessage), 300)
       }
     }
-    init()
-    return unsub
+    // Let the effect's development-mode cleanup run before starting a request.
+    queueMicrotask(() => { if (!disposed) void init() })
+    return () => { disposed = true; unsub() }
   }, [open])
 
   const TIPS = [
@@ -1007,11 +990,12 @@ Verse references like gen.1.1 are clickable — tap one to view the verse.`
 
   // ── Scroll on new messages (only when the user is near the bottom) ──
   useEffect(() => {
-    if (nearBottomRef.current) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    const scroller = messagesScrollRef.current
+    if (scroller && nearBottomRef.current) scroller.scrollTop = scroller.scrollHeight
   }, [messages, streamingContent, streamingThinking])
 
   const handleMessagesScroll = (e) => {
-    const el = e.target
+    const el = e.currentTarget
     nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100
   }
 
@@ -1045,7 +1029,8 @@ Verse references like gen.1.1 are clickable — tap one to view the verse.`
       content,
       timestamp: new Date().toISOString(),
       pending: true,
-      clientId: `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      metadata,
+      clientId: metadata?.client_message_id || `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     }
     const persistedMetadata = {
       ...(metadata || {}),
@@ -1055,18 +1040,20 @@ Verse references like gen.1.1 are clickable — tap one to view the verse.`
     try {
       const result = await conversationAddMessage(sid, role, content, persistedMetadata)
       if (!result?.ok) throw new Error(result.error || 'Message save failed')
-      attachServerId(role, content, result.data?.id)
+      attachServerId(role, content, result.data?.id, metadata?.client_message_id)
       setSaveError(false)
       removeSnapshotMessage(sid, snapshotMessage)
+      return result.data?.id
     } catch {
       setSaveError(true)
       // One retry — transient network blips are common with long streams.
       try {
         const retryResult = await conversationAddMessage(sid, role, content, persistedMetadata)
         if (!retryResult?.ok) throw new Error(retryResult.error || 'Message retry failed')
-        attachServerId(role, content, retryResult.data?.id)
+        attachServerId(role, content, retryResult.data?.id, metadata?.client_message_id)
         setSaveError(false)
         removeSnapshotMessage(sid, snapshotMessage)
+        return retryResult.data?.id
       } catch { /* surfaced via saveError banner */ }
     } finally {
       setSaving(false)
@@ -1075,12 +1062,12 @@ Verse references like gen.1.1 are clickable — tap one to view the verse.`
 
   // Stamp the server row id onto the matching local message so per-message
   // actions (share) can reference the persisted record.
-  const attachServerId = useCallback((role, content, serverId) => {
+  const attachServerId = useCallback((role, content, serverId, clientId) => {
     if (!serverId) return
     setMessages(prev => {
       const next = [...prev]
       for (let k = next.length - 1; k >= 0; k--) {
-        if (next[k].role === role && next[k].content === content && !next[k].serverId) {
+        if (next[k].role === role && (clientId ? next[k].clientId === clientId : next[k].content === content) && !next[k].serverId) {
           next[k] = { ...next[k], serverId }
           break
         }
@@ -1284,25 +1271,24 @@ Verse references like gen.1.1 are clickable — tap one to view the verse.`
             || streamingContentRef.current
             || (event.tool_results?.length > 0 ? '_Let me look that up for you..._' : '')
           const finalThinking = streamingThinkingRef.current || event.final_reasoning || ''
-          const finalMessage = { role: 'assistant', content: finalContent, timestamp: new Date().toISOString() }
-          finalizePlaceholder({
-            content: finalContent,
-            reasoning_content: finalThinking,
-            usage: event.usage,
-            cost: event.cost,
-            model: event.model,
-            toolResults: event.tool_results,
-            timestamp: finalMessage.timestamp,
-          })
+          // Both writers use the same durable job ID, including on replay.
+          const finalMessage = {
+            id: placeholderMsg.id, role: 'assistant', content: finalContent,
+            clientId: `job-${event.job_id}`, timestamp: new Date().toISOString(),
+            reasoning_content: finalThinking, usage: event.usage, cost: event.cost,
+            model: event.model, toolResults: event.tool_results,
+          }
+          finalizePlaceholder(finalMessage)
           // Persist unconditionally — even if this instance unmounted mid-stream
           // (tab switch), the finished response must survive.
           saveMessage('assistant', finalContent, {
+            client_message_id: finalMessage.clientId,
             reasoning_content: finalThinking,
             usage: event.usage,
             cost: event.cost,
             model: event.model,
             tool_results: event.tool_results,
-          }, requestSessionId).then(() => publishRestore(requestSessionId, mergeMessages(messagesRef.current, [finalMessage])))
+          }, requestSessionId).then(serverId => publishRestore(requestSessionId, [{ ...finalMessage, serverId }]))
         },
         onError: (message) => {
           if (requestId !== requestSeqRef.current) return
@@ -1529,6 +1515,14 @@ Verse references like gen.1.1 are clickable — tap one to view the verse.`
     setStreamingThinking('')
     setToolProgress([])
     setWaiting(false)
+    setRestoring(true)
+    setInput('')
+    setEditingIdx(null)
+    setTruncatedRun(null)
+    truncatedRunRef.current = null
+    setRegenerating(false)
+    clearTimeout(pendingPollRef.current)
+    nearBottomRef.current = true
     clearSessionId()
     setSessionId(null)
     titleSet.current = false
@@ -1542,7 +1536,9 @@ Verse references like gen.1.1 are clickable — tap one to view the verse.`
         setSessionId(res.data.id)
         saveSessionId(res.data.id)
       }
-    } catch {}
+    } catch {} finally {
+      setRestoring(false)
+    }
   }
 
   // Closing the overlay must NOT destroy the session — reopening restores it.
@@ -1830,7 +1826,8 @@ Verse references like gen.1.1 are clickable — tap one to view the verse.`
       {/* Messages — the inner list is the ONLY scroller (min-h-0 lets flex
           shrink it): page chrome never hides because of chat, so the app
           top bar and this header stay pinned without scrolling to the top. */}
-      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 min-h-0" onScroll={handleMessagesScroll}>
+      <div ref={messagesScrollRef} role="region" aria-label="Chat messages"
+        className="flex-1 overflow-y-auto overscroll-contain px-4 py-3 space-y-3 min-h-0" onScroll={handleMessagesScroll}>
         {/* The opening message (session greeting) always renders as a
             session anchor, even when the history window below would hide
             it behind "Show earlier". New users see the greeting +
@@ -1873,7 +1870,7 @@ Verse references like gen.1.1 are clickable — tap one to view the verse.`
               </div>
             ) : (
               <>
-              <div className={`group relative max-w-[92%] sm:max-w-[85%] w-fit px-4 py-2.5 text-sm leading-relaxed shadow-sm break-words
+              <div className={`chat-message group relative max-w-[92%] sm:max-w-[85%] w-fit px-4 py-2.5 text-sm leading-relaxed shadow-sm break-words
                 ${msg.role === 'user'
                   ? 'bg-blue-600 text-white rounded-2xl rounded-br-md'
                   : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 rounded-2xl rounded-bl-md'
@@ -2029,7 +2026,6 @@ Verse references like gen.1.1 are clickable — tap one to view the verse.`
           </div>
           )
         })}
-        <div ref={messagesEndRef} />
       </div>
 
       {/* Input */}
@@ -2079,14 +2075,14 @@ Verse references like gen.1.1 are clickable — tap one to view the verse.`
             type="text"
             enterKeyHint="send"
             value={input}
-            onChange={e => { setInput(e.target.value); queueDraftSave(e.target.value) }}
+            onChange={e => { setInput(e.target.value); saveDraft(e.target.value) }}
             onKeyDown={e => {
               if (e.key === 'Escape' && variant === 'overlay') { handleClose(); return }
               if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(input); return }
             }}
             placeholder="Ask about scriptures... (type a verse ref to preview)"
             aria-label="Message"
-            className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 text-base sm:text-sm bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 placeholder-neutral-400 dark:placeholder-neutral-500"
+            className="chat-composer flex-1 min-w-0 px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 text-base sm:text-sm bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 placeholder-neutral-400 dark:placeholder-neutral-500"
             disabled={waiting || restoring}
           />
 
@@ -2220,8 +2216,8 @@ Verse references like gen.1.1 are clickable — tap one to view the verse.`
   // ── Tab variant: inline in main content ──
   if (variant === 'tab') {
     return (
-      <div className="flex flex-col h-[calc(100dvh-7.5rem)] min-h-[420px] bg-white dark:bg-neutral-900 rounded-lg border border-neutral-200 dark:border-neutral-700 max-w-5xl mx-auto w-full">
-        <div className="sticky top-0 z-10 bg-white dark:bg-neutral-900 rounded-t-lg flex items-center justify-between px-4 py-2 border-b border-neutral-200 dark:border-neutral-700 shrink-0">
+      <div className="flex flex-col h-full min-h-0 bg-white dark:bg-neutral-900 sm:border-x border-neutral-200 dark:border-neutral-700 max-w-5xl mx-auto w-full">
+        <header className="bg-white dark:bg-neutral-900 flex items-center justify-between gap-2 px-3 sm:px-4 border-b border-neutral-200 dark:border-neutral-700 shrink-0">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-semibold text-neutral-800 dark:text-neutral-200">Chat</h2>
             {saving && <span className="text-[10px] text-neutral-400 dark:text-neutral-500 italic">saving...</span>}
@@ -2239,16 +2235,17 @@ Verse references like gen.1.1 are clickable — tap one to view the verse.`
               </button>
             )}
             <button onClick={startNewChat}
-              className="text-[11px] text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 cursor-pointer px-2 py-0.5 rounded hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors font-medium"
-              title="Start a new chat">
-              + New
+              disabled={restoring}
+              aria-label="Start a new chat"
+              className="min-h-11 whitespace-nowrap text-xs text-blue-700 dark:text-blue-300 cursor-pointer px-2 rounded hover:bg-blue-50 dark:hover:bg-blue-900/20 disabled:opacity-50 font-semibold">
+              + New chat
             </button>
             <button onClick={loadRecent}
               className="text-[11px] text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 cursor-pointer px-2 py-0.5 rounded hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors">
               Recent
             </button>
           </div>
-        </div>
+        </header>
         {chatBody}
         {overlays}
       </div>

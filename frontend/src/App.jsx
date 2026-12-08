@@ -5,6 +5,7 @@ import { SettingsProvider, useSettings, useHistory } from './settings.jsx'
 import { ProgressProvider, useProgress } from './progress.jsx'
 import { getChapters } from './refParser'
 import { saveScrollPos, parseVerseAnchor } from './lib/scrollMemory'
+import { lockPageZoom } from './lib/page-zoom'
 import CommandInput from './components/CommandInput'
 import AppOverlays from './components/AppOverlays'
 import MainContentView from './components/MainContentView'
@@ -13,17 +14,14 @@ import './fonts.css'
 import { ToggleProvider, LayersPopover, useToggles, TOGGLE_DEFS } from './components/ToggleProvider'
 import {
   ChevronLeft, ChevronRight, ChevronUp,
-  ChatIcon, GridIcon, SunIcon, MoonIcon,
-  GearIcon, CommandIcon, ClockIcon,
-  TextSmallIcon, TextLargeIcon,
-  BookIcon, MenuIcon, PlusIcon,
+  SunIcon, MoonIcon, GearIcon, CommandIcon, TextSmallIcon, TextLargeIcon,
 } from './icons'
 import MobileBottomNav from './components/MobileBottomNav'
 import MobileMenuDrawer from './components/MobileMenuDrawer'
 import ErrorBoundary from './components/ErrorBoundary'
 import AuthButton from './components/AuthButton'
 const HebrewPassageReader = React.lazy(() => import('./components/HebrewPassageReader'))
-import SubjectTabBar from './components/SubjectTabBar'
+import { OpenTabsButton, StudyTabStrip, StudyTabSwitcher } from './components/StudyTabs'
 
 import { getFootnotes, getTskCrossrefs, getChapterGrammar, getChapterConnections, searchVerses } from './api'
 import useAgentControl from './useAgentControl'
@@ -50,15 +48,14 @@ import useAgentControl from './useAgentControl'
 
 function AppInner() {
   const {
-    workspaces, activeWorkspace, activeTab, currentWorkspace, currentTab,
+    currentWorkspace, currentTab, recentReadingTab,
     viewLevel, isChapterView, isLibraryView,
-    selectWorkspace, newWorkspace, renameWorkspace, deleteWorkspace,
-    openTab, closeTab, selectTab, updateTab, goToChapter, goToBook, goToWork, openChatTab,
+    openTab, selectTab, updateTab, goToChapter, goToBook, openChatTab,
     moveTab, openWikiTab, openKnowledgeTab, openHubNoteTab, openStudiesTab, openArticlesTab,
     openHistoryTab, openHebrewTab, openLearnTab, openScrollTab, openMemorizeTab,
   } = useTabs()
 
-  const { fontSize, changeFontSize, darkMode, toggleDarkMode, getHotkey, setHotkey, DEFAULT_HOTKEYS, resetHotkeys, hotkeys, showQuickAsk, hebrewOnly, sessionToken, setSessionToken, syncStatus, persist } = useSettings()
+  const { fontSize, setFontSize, changeFontSize, darkMode, toggleDarkMode, getHotkey, setHotkey, DEFAULT_HOTKEYS, resetHotkeys, hotkeys, showQuickAsk, hebrewOnly, sessionToken, setSessionToken, syncStatus, persist } = useSettings()
   const { toggles, dispatch: toggleDispatch, setSearchScopes } = useToggles()
 
   // Agent control hook (testing, enabled via ?agent=true)
@@ -95,8 +92,11 @@ function AppInner() {
   const layersBtnRef = useRef(null)
   const [showStructure, setShowStructure] = useState(false)
   const [showChat, setShowChat] = useState(false); const [chatInitialMsg, setChatInitialMsg] = useState('')
-  const [collection, setCollection] = useState(null) // 'cfm' | 'conference' — library study collection browse
-  const [studyWeek, setStudyWeek] = useState(null)   // null | 'current' | week slug — CFM weekly study view
+  const collection = currentTab?.collection || null
+  const studyWeek = currentTab?.studyWeek || null
+  const setLibraryLocation = useCallback((collection, studyWeek = null) => {
+    updateTab(currentTab?.id, { collection, studyWeek })
+  }, [currentTab?.id, updateTab])
 
   // "Study in chat" from a collection item — pre-enable the matching scope and open chat
   const studyFromCollection = useCallback((msg, scopeHint) => {
@@ -108,7 +108,7 @@ function AppInner() {
 const [showAssessment, setShowAssessment] = useState(false)
   const [passageStudyRef, setPassageStudyRef] = useState(null)
   const [readingLessonId, setReadingLessonId] = useState(null)  // set when passageStudyRef is opened from a reading lesson
-  const [showTabs, setShowTabs] = useState(true)
+  const [tabsMode, setTabsMode] = useState(null)
   const [updateAvailable, setUpdateAvailable] = useState(false)
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return
@@ -121,23 +121,7 @@ const [showAssessment, setShowAssessment] = useState(false)
     return () => navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange)
   }, [])
   
-  useEffect(() => {
-    // Lock page zoom everywhere: pinch/wheel zoom on the shell leaves users
-    // stranded on a white viewport with no visible reset, and the app's own
-    // font-size control is the supported text-size path. Safari gestures +
-    // desktop ctrl+wheel are the two routes past the viewport meta tag;
-    // graph canvases keep their own internal zoom (separate listeners).
-    const stop = (e) => e.preventDefault()
-    const stopWheel = (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault() }
-    document.addEventListener('gesturestart', stop, { passive: false })
-    document.addEventListener('gesturechange', stop, { passive: false })
-    document.addEventListener('wheel', stopWheel, { passive: false })
-    return () => {
-      document.removeEventListener('gesturestart', stop)
-      document.removeEventListener('gesturechange', stop)
-      document.removeEventListener('wheel', stopWheel)
-    }
-  }, [])
+  useEffect(lockPageZoom, [])
   
   // Stable anonymous user_id — persists across sessions via localStorage
   const [userId, setUserId] = useState(() => {
@@ -312,20 +296,21 @@ const [showAssessment, setShowAssessment] = useState(false)
   }, [bookData])
 
   const historyNavRef = useRef(false)
-  const doHistoryBack = useCallback(() => {
-    const entry = history.goBack()
-    if (entry && currentTab?.id) { historyNavRef.current = true; updateTab(currentTab.id, { book: entry.book, chapter: entry.chapter, view: entry.view || 'chapter', viewRef: entry.viewRef || null, label: entry.label || `${entry.book} ${entry.chapter}` }) }
-  }, [history, currentTab?.id])
-  const doHistoryForward = useCallback(() => {
-    const entry = history.goForward()
-    if (entry && currentTab?.id) { historyNavRef.current = true; updateTab(currentTab.id, { book: entry.book, chapter: entry.chapter, view: entry.view || 'chapter', viewRef: entry.viewRef || null, label: entry.label || `${entry.book} ${entry.chapter}` }) }
-  }, [history, currentTab?.id])
+  const restoreHistoryEntry = useCallback(entry => {
+    if (!entry || !currentTab?.id) return
+    historyNavRef.current = true
+    updateTab(currentTab.id, {
+      book: entry.book, chapter: entry.chapter, view: entry.view || 'chapter', viewRef: entry.viewRef || null,
+      returnTo: entry.returnTo || null, label: entry.label || `${entry.book} ${entry.chapter}`,
+    })
+  }, [currentTab?.id, updateTab])
+  const doHistoryBack = useCallback(() => restoreHistoryEntry(history.goBack()), [history, restoreHistoryEntry])
+  const doHistoryForward = useCallback(() => restoreHistoryEntry(history.goForward()), [history, restoreHistoryEntry])
 
-  const pushHistory = useCallback(() => { history.push({ book, chapter, view: viewLevel, viewRef, label: `${bookTitle} ${chapter}`, tabId: currentTab?.id }) }, [book, chapter, bookTitle, viewLevel, viewRef, currentTab?.id, history])
-  // Tab switches change book/chapter/viewLevel too — but switching tabs is
-  // not navigation, so don't push (otherwise Back walks across tabs).
+  const pushHistory = useCallback(() => { history.push({ book, chapter, view: viewLevel, viewRef, returnTo: currentTab?.returnTo, label: tabLabel, tabId: currentTab?.id }) }, [book, chapter, tabLabel, viewLevel, viewRef, currentTab?.id, currentTab?.returnTo, history])
+  // Switching tabs is not navigation; don't add it to Back/Forward history.
   const histTabRef = useRef(null)
-  useEffect(() => { if (historyNavRef.current) { historyNavRef.current = false; return }; if (!currentTab?.id) return; if (histTabRef.current !== currentTab.id) { histTabRef.current = currentTab.id; return }; pushHistory() }, [book, chapter, viewLevel])
+  useEffect(() => { if (historyNavRef.current) { historyNavRef.current = false; return }; if (!currentTab?.id) return; if (histTabRef.current !== currentTab.id) { histTabRef.current = currentTab.id; return }; pushHistory() }, [book, chapter, viewLevel, viewRef, currentTab?.id])
 
   const goPrevChapter = useCallback(() => {
     if (!currentTab?.id) return
@@ -358,54 +343,45 @@ const [showAssessment, setShowAssessment] = useState(false)
   // Work-specific division labels (section, psalm, chapter, etc.)
   const divisionLabel = isDc ? 'sec.' : book === 'psa' ? 'psalm' : book === 'prov' ? 'prov.' : 'ch.'
 
+  const showParentWork = useCallback(() => {
+    if (!currentTab?.id) return
+    const wId = nav?.flat[nav.idx]?.workId || (isDc ? 'dc' : null)
+    if (!wId) return
+    const label = bookData?.works?.find(w => w.id === wId)?.title || wId
+    updateTab(currentTab.id, { view: 'work', viewRef: wId, label, returnTo: book })
+  }, [currentTab?.id, nav, isDc, bookData, book, updateTab])
+
   const goUpLevel = useCallback(() => {
     if (!currentTab?.id) return
     if (viewLevel === 'chapter') {
-      if (isDc) {
-        // D&C: skip book level, go directly to work view
-        updateTab(currentTab.id, { view: 'work', viewRef: 'dc', label: 'Doctrine & Covenants' })
-      } else {
-        updateTab(currentTab.id, { view: 'book', viewRef: book, label: nav?.flat[nav.idx]?.bookTitle || book })
-      }
+      if (isDc) showParentWork() // D&C sections have no intermediate chapter grid.
+      else updateTab(currentTab.id, { view: 'book', viewRef: book, label: bookTitle, returnTo: chapter })
     } else if (viewLevel === 'book') {
-      const wId = nav?.flat[nav.idx]?.workId || 'ot'
-      const wT = bookData?.works?.find(w => w.id === wId)?.title || wId
-      updateTab(currentTab.id, { view: 'work', viewRef: wId, label: wT })
+      showParentWork()
     } else if (viewLevel === 'work') {
-      // Preserve work ID in viewRef so LibraryView knows where you came from
       const wId = viewRef || nav?.flat[nav.idx]?.workId || 'ot'
-      const wT = bookData?.works?.find(w => w.id === wId)?.title || wId
-      const firstBook = bookData?.works?.find(w => w.id === wId)?.books?.[0]?.id
-      updateTab(currentTab.id, {
-        view: 'library', viewRef: wId, label: 'Library',
-        ...(firstBook ? { book: firstBook } : {}),
-      })
+      updateTab(currentTab.id, { view: 'library', viewRef: wId, label: 'Library' })
     } else if (viewLevel === 'library') {
       // Inside a study collection / weekly-study view, "up" returns to the
-      // library grid first — jumping straight to tiles would skip it.
+      // library grid first — jumping straight to the tab overview would skip it.
       if (collection || studyWeek) {
-        setCollection(null)
-        setStudyWeek(null)
+        setLibraryLocation(null)
         return
       }
-      updateTab(currentTab.id, { view: 'tiles', viewRef: null, label: 'Subjects' })
+      setTabsMode('switch')
     } else if (viewLevel === 'wiki') {
       // Essay detail -> essay list
       updateTab(currentTab.id, { view: 'articles', viewRef: null, label: '📜 Essays' })
     } else if (viewLevel === 'articles') {
-      updateTab(currentTab.id, { view: 'tiles', viewRef: null, label: 'Subjects' })
+      setTabsMode('switch')
     } else if (viewLevel === 'study') {
       updateTab(currentTab.id, { view: 'studies', viewRef: null, label: '📖 Studies' })
-    } else if (viewLevel === 'studies') {
-      updateTab(currentTab.id, { view: 'tiles', viewRef: null, label: 'Subjects' })
-    } else if (viewLevel === 'hebrew') {
-      // Lesson -> curriculum; curriculum -> tiles
-      if (viewRef) updateTab(currentTab.id, { viewRef: null, label: 'Biblical Hebrew' })
-      else updateTab(currentTab.id, { view: 'tiles', viewRef: null, label: 'Subjects' })
-    } else if (['learn', 'scroll', 'memorize', 'chat', 'hubnote', 'shared', 'passage-study'].includes(viewLevel)) {
-      updateTab(currentTab.id, { view: 'tiles', viewRef: null, label: 'Subjects' })
+    } else if (viewLevel === 'hebrew' && viewRef) {
+      updateTab(currentTab.id, { viewRef: null, label: 'Biblical Hebrew' })
+    } else {
+      setTabsMode('switch')
     }
-  }, [currentTab?.id, viewLevel, viewRef, book, nav, bookData, updateTab, isDc, collection, studyWeek, setCollection, setStudyWeek])
+  }, [currentTab?.id, viewLevel, viewRef, book, bookTitle, chapter, nav, updateTab, isDc, collection, studyWeek, setLibraryLocation, showParentWork])
 
   // ── Prev/next essay (left/right in articles/wiki views) ──
   const goEssay = useCallback(async (dir) => {
@@ -514,6 +490,7 @@ const [showAssessment, setShowAssessment] = useState(false)
   useEffect(() => {
     function handleKey(e) {
       const t = e.target
+      if (e.defaultPrevented || t?.closest?.('dialog[open]')) return
       const inField = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
       if (inField) {
         // Never hijack typing: arrows, space, enter, ?, / all belong to the field.
@@ -580,7 +557,7 @@ const [showAssessment, setShowAssessment] = useState(false)
     const selectedVerses = Array.isArray(highlights)
       ? highlights.filter(v => Number.isInteger(v) && v > 0)
       : highlights == null ? [] : [highlights]
-    if (currentTab?.id) {
+    if (currentTab?.id && !['chat', 'history', 'shared'].includes(viewLevel)) {
       // Navigate and set highlights atomically. Chapter-only navigation passes
       // an empty list, which also clears any prior verse selection.
       goToChapter(currentTab.id, b, ch, `${bt} ${ch}`, selectedVerses)
@@ -637,7 +614,7 @@ const [showAssessment, setShowAssessment] = useState(false)
       case 'font':
         if (cmd.direction === 'up') changeFontSize(1)
         else if (cmd.direction === 'down') changeFontSize(-1)
-        else if (cmd.size) changeFontSize(parseInt(cmd.size))
+        else if (cmd.size) setFontSize(Number(cmd.size))
         break
       case 'toggle':
         if (cmd.toggle) toggleDispatch(cmd.toggle)
@@ -655,15 +632,12 @@ const [showAssessment, setShowAssessment] = useState(false)
         if (cmd.query) setShowCommand(true) // fallback to command palette
         break
       case 'collection':
-        setStudyWeek(cmd.target === 'cfm-study' ? 'current' : null)
-        setCollection(cmd.target === 'conference' ? 'conference' : cmd.target === 'cfm-browse' ? 'cfm' : null)
-        // Ensure the tab is at the library level so the study/collection view renders
-        updateTab(currentTab?.id, { view: 'library', viewRef: null, label: 'Library' })
+      case 'library': {
+        const studyWeek = cmd.target === 'cfm-study' ? 'current' : null
+        const collection = cmd.target === 'conference' ? 'conference' : cmd.target === 'cfm-browse' ? 'cfm' : null
+        updateTab(currentTab?.id, { view: 'library', viewRef: null, label: 'Library', collection, studyWeek })
         break
-      case 'library':
-        setStudyWeek(null); setCollection(null)
-        updateTab(currentTab?.id, { view: 'library', viewRef: null, label: 'Library' })
-        break
+      }
       case 'hebrew':
         // P2: desktop had no entry point to Hebrew at all — the bottom nav
         // is mobile-only. /hebrew opens the curriculum, /hebrew diagnostic
@@ -682,16 +656,22 @@ const [showAssessment, setShowAssessment] = useState(false)
         openMemorizeTab()
         break
     }
-  }, [handleOpenChat, toggleDarkMode, changeFontSize, toggleDispatch, updateTab, currentTab?.id, openHistoryTab, openHebrewTab, openLearnTab, openScrollTab, openMemorizeTab])
+  }, [handleOpenChat, toggleDarkMode, changeFontSize, setFontSize, toggleDispatch, updateTab, currentTab?.id, openHistoryTab, openHebrewTab, openLearnTab, openScrollTab, openMemorizeTab])
 
   const openTilesView = useCallback(() => {
-    updateTab(currentTab?.id, { view: 'tiles', viewRef: null, label: 'Subjects' })
-  }, [currentTab?.id, updateTab])
+    const existing = currentWorkspace?.tabs.find(t => t.view === 'tiles')
+    if (existing) selectTab(existing.id)
+    else openTab('isa', 6, { view: 'tiles', label: 'Subjects' })
+  }, [currentWorkspace, openTab, selectTab])
 
-  const openLibraryView = useCallback(() => {
-    const wId = viewRef || bookData?.works?.find(w => w.books?.some(b => b.id === book))?.id || null
-    updateTab(currentTab?.id, { view: 'library', viewRef: wId, label: 'Library' })
-  }, [currentTab?.id, updateTab, viewRef, book, bookData])
+  const openReadingTab = useCallback(() => {
+    const last = recentReadingTab
+    if (last?.view === 'chapter') {
+      openTab(last.book, last.chapter, { label: `${resolveBookTitle(last.book)} ${last.chapter}` })
+    } else {
+      openTab(last?.book || 'isa', 1, { view: 'library', label: 'Library' })
+    }
+  }, [openTab, recentReadingTab, resolveBookTitle])
 
   // ── Split-pane reading ──
   const [showSplitPicker, setShowSplitPicker] = useState(false)
@@ -715,39 +695,10 @@ const [showAssessment, setShowAssessment] = useState(false)
     setShowCommand(false)
   }, [])
 
-  // Pinch is navigation (in = up a level), never page zoom: page zoom is
-  // locked off (viewport maximum-scale=1 + gesture/wheel guards) because a
-  // zoomed shell strands users on a white viewport with no visible reset.
-  const touchRef = useRef(null)
-  const handleTouchStart = useCallback((e) => {
-    if (e.touches.length === 2) {
-      touchRef.current = {
-        dist: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY),
-      }
-    }
-  }, [])
-  const handleTouchEnd = useCallback(() => {
-    touchRef.current = null
-  }, [])
-  const handleTouchMove = useCallback((e) => {
-    // Two finger pinch: zoom control
-    if (e.touches.length === 2 && touchRef.current) {
-      e.preventDefault() // Prevent browser zoom
-      touchRef.current.moved = true
-      const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY)
-      const threshold = 40
-      if (Math.abs(dist - touchRef.current.dist) > threshold) {
-        if (dist <= touchRef.current.dist) {
-          goUpLevel() // pinch in → zoom out
-        }
-        // pinch out → no-op (zoom-in removed)
-        touchRef.current.dist = dist
-      }
-    }
-  }, [goUpLevel])
-
   // ── Mobile UI auto-hide on scroll ──
   const [uiVisible, setUiVisible] = useState(true)
+  const chatTabOpen = viewLevel === 'chat'
+  const chromeVisible = chatTabOpen || showChat || uiVisible
   const lastScrollY = useRef(0)
   const mainRef = useRef(null)
   const lastTapRef = useRef(0)  // for double-tap detection
@@ -842,9 +793,8 @@ const [showAssessment, setShowAssessment] = useState(false)
     bookData, bookError, chatInitialMsg, collection,
     passageStudyRef, readingLessonId, poetryMode,
     studyWeek, userId,
-    setBookData, setBookError, setChatInitialMsg, setCollection,
+    setBookData, setBookError, setChatInitialMsg, setLibraryLocation,
     setPassageStudyRef, setReadingLessonId, setShowChat,
-    setStudyWeek,
     handleChatNavigate, handleChatOpenTab, handleOpenSplitPicker,
     navigateRef, studyFromCollection,
   }
@@ -853,28 +803,29 @@ const [showAssessment, setShowAssessment] = useState(false)
     chatInitialMsg, mobileActiveTab, showAssessment, showChat, showCheatsheet,
     showCommand, showGlobalKeyboard, showLayers, showMobileMenu,
     showSettings, showSplitPicker, showStructure, splitTarget, userId, userName, userAvatar,
-    uiVisible,
+    uiVisible: chromeVisible,
     setChatInitialMsg, setShowAssessment, setShowChat, setShowCheatsheet,
     setShowCommand, setShowGlobalKeyboard, setShowLayers,
     setShowMobileMenu, setShowSettings, setShowSplitPicker, setShowStructure,
     setSplitTarget, setUiVisible, setUserAvatar, setUserId, setUserName,
     allBooks, handleChatNavigate, handleChatOpenTab, handleCommandChat,
-    handleCommandNav, handleConfirmSplit, handleSearchCommand, openLibraryView,
-    openTilesView, setCollection, setStudyWeek,
+    handleCommandNav, handleConfirmSplit, handleSearchCommand, openReadingTab,
+    openTilesView,
   }
 
   return (
-    <div className="min-h-screen bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 transition-colors" style={{ fontSize: `${fontSize}%` }}>
+    <div className={`bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 transition-colors ${chatTabOpen ? 'flex h-dvh flex-col overflow-hidden' : 'min-h-screen'}`}
+      style={{ fontSize: `${fontSize}%`, '--study-text-scale': fontSize / 100 }}>
       {/* Skip link — first tabbable element (WCAG 2.4.1). Visible on focus. */}
       <a href="#main-content"
         onClick={(e) => { e.preventDefault(); document.getElementById('main-content')?.focus({ preventScroll: false }) }}
         className="skip-link">Skip to main content</a>
       {/* Toolbar — desktop only */}
-      <header className={`hidden sm:flex sticky top-0 z-40 bg-white/80 dark:bg-neutral-950/80 backdrop-blur-md border-b border-neutral-200 dark:border-neutral-800 transition-transform duration-200 ${uiVisible ? 'translate-y-0' : '-translate-y-full sm:translate-y-0'}`}>
+      <header className={`hidden sm:flex shrink-0 sticky top-0 z-40 bg-white/80 dark:bg-neutral-950/80 backdrop-blur-md border-b border-neutral-200 dark:border-neutral-800 transition-transform duration-200 ${chromeVisible ? 'translate-y-0' : '-translate-y-full sm:translate-y-0'}`}>
         <div className="max-w-6xl mx-auto flex items-center justify-between h-9 px-2">
           {/* Left: nav arrows + clickable breadcrumb */}
           <div className="flex items-center gap-0.5 text-sm min-w-0">
-            {/* Up arrow — zoom out */}
+            {/* Up arrow — navigate to the parent level */}
             <button onClick={goUpLevel} className="p-1 rounded hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 cursor-pointer"
               title={`Up a level (${getHotkey('goUp') || '↑'})`}>
               <ChevronUp />
@@ -884,21 +835,14 @@ const [showAssessment, setShowAssessment] = useState(false)
             <h1 className="font-semibold text-neutral-900 dark:text-neutral-100 truncate px-1 select-none text-sm">
               {['chapter', 'book', 'work', 'library'].includes(viewLevel) ? (<>
                 {workTitle ? (
-                  <button onClick={() => {
-                    if (viewLevel !== 'work') {
-                      const wId = nav?.flat[nav.idx]?.workId
-                      if (wId) goToWork(currentTab?.id, wId, workTitle)
-                    }
-                  }} className="text-neutral-400 dark:text-neutral-500 font-normal text-[10px] mr-0.5 whitespace-nowrap hover:text-blue-500 dark:hover:text-blue-400 cursor-pointer">
+                  <button onClick={showParentWork} disabled={viewLevel === 'work'} className="text-neutral-400 dark:text-neutral-500 font-normal text-[10px] mr-0.5 whitespace-nowrap hover:text-blue-500 dark:hover:text-blue-400 cursor-pointer">
                     {workTitle}
                   </button>
                 ) : isLibraryView ? (
                   <span className="text-neutral-400 dark:text-neutral-500 font-normal text-[10px] mr-0.5">Library</span>
                 ) : null}
                 {isChapterView ? (
-                  <button onClick={() => {
-                    if (viewLevel !== 'book') goToBook(currentTab?.id, book, bookTitle)
-                  }} className="hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer">
+                  <button onClick={goUpLevel} className="hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer">
                     {bookTitle}
                   </button>
                 ) : (
@@ -970,14 +914,14 @@ const [showAssessment, setShowAssessment] = useState(false)
 
             {/* ── Display controls (always visible) ── */}
             <div className="flex items-center gap-0">
-              <button onClick={() => changeFontSize(-1)} className="p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer shrink-0" title={`Smaller (${getHotkey('fontDown')})`}><TextSmallIcon /></button>
+              <button onClick={() => changeFontSize(-1)} className="p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer shrink-0" aria-label="Decrease font size" title={`Smaller (${getHotkey('fontDown')})`}><TextSmallIcon /></button>
               <span className="text-[9px] w-4 text-center shrink-0 font-mono">{fontSize}%</span>
-              <button onClick={() => changeFontSize(1)} className="p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer shrink-0" title={`Larger (${getHotkey('fontUp')})`}><TextLargeIcon /></button>
+              <button onClick={() => changeFontSize(1)} className="p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer shrink-0" aria-label="Increase font size" title={`Larger (${getHotkey('fontUp')})`}><TextLargeIcon /></button>
             </div>
             <button onClick={toggleDarkMode} className="p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer shrink-0" title={`Dark mode (${getHotkey('darkMode')})`}>
               {darkMode ? <MoonIcon /> : <SunIcon />}
             </button>
-            <button onClick={() => setShowSettings(true)} className="p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer shrink-0" title={`Settings (${getHotkey('settingsPanel')})`}><GearIcon /></button>
+            <button onClick={() => setShowSettings(true)} className="p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer shrink-0" aria-label="Settings" title={`Settings (${getHotkey('settingsPanel')})`}><GearIcon /></button>
             <span className={`inline-block w-1.5 h-1.5 rounded-full ${apiConnected ? 'bg-green-400' : 'bg-red-400'}`} title={apiConnected ? 'API connected' : 'API disconnected'} />
             <button onClick={() => openWikiTab()} className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer shrink-0 text-xs" title="Wiki">📖</button>
             {viewLevel === 'chapter' && (
@@ -991,7 +935,7 @@ const [showAssessment, setShowAssessment] = useState(false)
       </header>
 
       {/* Mobile top bar — location breadcrumb + history arrows */}
-      <div className={`flex sm:hidden items-center justify-between h-10 px-2 bg-white/80 dark:bg-neutral-950/80 backdrop-blur-md border-b border-neutral-200 dark:border-neutral-800 sticky top-0 z-40 transition-transform duration-200 ${uiVisible ? 'translate-y-0' : '-translate-y-full'}`}>
+      <div className={`flex sm:hidden shrink-0 items-center justify-between h-10 px-2 bg-white/80 dark:bg-neutral-950/80 backdrop-blur-md border-b border-neutral-200 dark:border-neutral-800 sticky top-0 z-40 transition-transform duration-200 ${chromeVisible ? 'translate-y-0' : '-translate-y-full'}`}>
         <div className="flex items-center gap-1 text-sm min-w-0 flex-1">
           {/* Directory navigation: up a level + prev/next at current level.
               (History back/forward is available in the More menu.) */}
@@ -1013,7 +957,7 @@ const [showAssessment, setShowAssessment] = useState(false)
           <h1 className="font-semibold text-neutral-900 dark:text-neutral-100 truncate px-1 select-none text-sm min-w-0">
             {isChapterView ? (
               <button
-                onClick={() => goToBook(currentTab?.id, book, bookTitle)}
+                onClick={goUpLevel}
                 className="truncate hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
                 aria-label={`Browse ${bookTitle}`}
               >
@@ -1032,74 +976,24 @@ const [showAssessment, setShowAssessment] = useState(false)
           >
             🔍
           </button>
-          <button onClick={openTilesView}
-            className="w-10 h-10 grid place-items-center rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer shrink-0 text-base text-neutral-500 dark:text-neutral-400" title="Manage subjects and tabs" aria-label="Manage subjects and tabs">
-            ▦
-          </button>
+          <OpenTabsButton onClick={() => setTabsMode('switch')} />
         </div>
       </div>
 
-      {/* Desktop subject tabs */}
-      <div className={`transition-transform duration-200 ${uiVisible ? 'translate-y-0' : '-translate-y-full sm:translate-y-0'}`}>
-        <SubjectTabBar
-          workspaces={workspaces}
-          activeWorkspace={activeWorkspace}
-          onSelect={selectWorkspace}
-          onNew={newWorkspace}
-        />
-      </div>
-
-      {/* Tab strip — collapsible with ▲/▼ toggle */}
-      <div className={`bg-white dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-800 transition-all duration-200 overflow-hidden ${showTabs ? 'max-h-12' : 'max-h-0'} ${uiVisible ? 'opacity-100' : 'opacity-0 sm:opacity-100'}`}>
-        <div className="flex items-center min-h-[30px]">
-          <button onClick={() => setShowTabs(!showTabs)}
-            className="hidden sm:flex items-center justify-center w-5 h-full shrink-0 text-[9px] text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 cursor-pointer hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
-            title={showTabs ? 'Hide tabs' : 'Show tabs'}>
-            {showTabs ? '▲' : '▼'}
-          </button>
-        {/* Workspace selector (desktop only) */}
-        <div className="hidden sm:flex items-center gap-0.5 pl-2 pr-1 border-r border-neutral-200 dark:border-neutral-700 shrink-0">
-          <span className="text-[10px] font-medium text-neutral-400 dark:text-neutral-500 mr-1">WS</span>
-          <select value={activeWorkspace || ''} onChange={e => selectWorkspace(e.target.value)}
-            className="text-xs bg-transparent border-none outline-none cursor-pointer text-neutral-600 dark:text-neutral-400 font-medium pr-4 appearance-none"
-            style={{ backgroundImage: 'none' }}>
-            {workspaces.map(ws => (
-              <option key={ws.id} value={ws.id}>{ws.name}</option>
-            ))}
-          </select>
-          <button onClick={() => newWorkspace()} className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 cursor-pointer text-sm leading-none px-0.5" title="New workspace">+</button>
-        </div>
-
-        {/* Chapter tabs — always visible (hidden on mobile, use bottom nav) */}
-        <div className="hidden sm:flex items-center gap-0.5 overflow-x-auto tab-scroll flex-1 px-1">
-          {(currentWorkspace?.tabs || []).map(tab => (
-              <div key={tab.id} onClick={() => selectTab(tab.id)}
-                className={`flex items-center gap-1 px-2 py-0.5 cursor-pointer text-xs border-b-2 transition-colors shrink-0 ${
-                  tab.id === activeTab
-                    ? 'text-blue-700 dark:text-blue-400 border-blue-500 dark:border-blue-400 font-medium'
-                    : 'text-neutral-500 dark:text-neutral-400 border-transparent hover:text-neutral-700 dark:hover:text-neutral-300 hover:border-neutral-300 dark:hover:border-neutral-600'
-                }`}
-                onMouseDown={e => { if (e.button === 1) { e.preventDefault(); closeTab(tab.id) } }}
-                title={`${tab.label} (click, middle-click to close)`}>
-                <span>{tab.label}</span>
-                {tab.view !== 'chapter' && <span className="text-[9px] text-neutral-400 font-mono">[{tab.view}]</span>}
-                <button onClick={e => { e.stopPropagation(); closeTab(tab.id) }}
-                  className="text-neutral-300 dark:text-neutral-600 hover:text-neutral-500 dark:hover:text-neutral-400 ml-0.5 cursor-pointer leading-none"
-                  title="Close tab">&times;</button>
-              </div>
-            ))}
-
-          </div>
-        </div>
-      </div>
+      <StudyTabStrip onOpen={() => setTabsMode('switch')} onAdd={() => setTabsMode('new')} titleForBook={resolveBookTitle} />
 
       {/* Main */}
       <ErrorBoundary>
         <main ref={mainRef} id="main-content" tabIndex={-1} className="flex-1 min-h-0"
-          onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} onTouchMove={handleTouchMove}
           onScroll={handleMainScroll} onClick={handleMainClick}
-          style={{ touchAction: 'pan-y', overscrollBehaviorX: 'none' }}>
-          <MainContentView {...viewProps} />
+          style={{ overscrollBehaviorX: 'none' }}>
+          {currentTab ? <MainContentView key={currentTab.id} {...viewProps} /> : currentWorkspace && (
+            <div className="mx-auto max-w-md px-6 py-16 text-center">
+              <h2 className="text-lg font-semibold">No open tabs</h2>
+              <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">Open a passage, chat, or study tool in this subject.</p>
+              <button type="button" onClick={() => setTabsMode('new')} className="mt-4 min-h-11 rounded-lg bg-blue-700 px-4 text-sm font-medium text-white hover:bg-blue-800 cursor-pointer">Open a tab</button>
+            </div>
+          )}
         </main>
       </ErrorBoundary>
 
@@ -1116,6 +1010,7 @@ const [showAssessment, setShowAssessment] = useState(false)
         </div>
       )}
       <AppOverlays {...overlaysProps} />
+      <StudyTabSwitcher mode={tabsMode} onClose={() => setTabsMode(null)} onReading={openReadingTab} onChat={handleOpenChat} onSubjects={openTilesView} titleForBook={resolveBookTitle} />
 
     </div>
   )

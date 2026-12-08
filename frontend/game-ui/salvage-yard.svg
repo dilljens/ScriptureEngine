@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 210">
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <rect width="24" height="24" fill="#161a1b"/>
+      <path d="M24 0H0V24" fill="none" stroke="#2c3334"/>
+      <circle cx="4" cy="4" r="1" fill="#41484a"/>
+    </pattern>
+    <pattern id="steps" width="12" height="8" patternUnits="userSpaceOnUse">
+      <path d="M0 0v8M6 0v8" stroke="#566060"/>
+    </pattern>
+    <pattern id="warning" width="16" height="8" patternUnits="userSpaceOnUse" patternTransform="skewX(-30)">
+      <path d="M0 0h8v8H0z" fill="#ad752e"/>
+    </pattern>
+  </defs>
+  <path d="M0 0h720v210H0z" fill="url(#grid)"/>
+  <path d="M23 25h674v158H23z" fill="none" stroke="#596164" stroke-dasharray="30 4 3 4"/>
+  <path d="M24 26h672v6H24zM24 177h672v6H24z" fill="url(#warning)" opacity=".65"/>
+  <path d="M57 102h565v22H57z" fill="#101314" stroke="#60584b" stroke-width="2"/>
+  <path d="M58 109h563v8H58z" fill="url(#steps)"/>
+  <path d="M76 82h38v60H76zM574 87h41v50h-41z" fill="#292f2f" stroke="#596164" stroke-width="2"/>
+  <path d="m114 113 8-6v12zm450 0-8 6v-12z" fill="#d7ac71"/>
+  <g fill="#87908b" font-family="monospace" font-size="10" letter-spacing="2">
+    <text x="39" y="50">SALVAGE DECK / 01</text>
+    <text x="40" y="163">INTAKE</text>
+    <text x="595" y="163">OUTBOUND</text>
+  </g>
+</svg>

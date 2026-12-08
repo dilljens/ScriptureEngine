@@ -31,19 +31,19 @@ export default function AppOverlays(props) {
     setShowMobileMenu, setShowSettings, setShowSplitPicker, setShowStructure,
     setSplitTarget, setUiVisible, setUserAvatar, setUserId, setUserName,
     allBooks, handleChatNavigate, handleChatOpenTab, handleCommandChat,
-    handleCommandNav, handleConfirmSplit, handleSearchCommand, openLibraryView,
-    openTilesView, setCollection, setStudyWeek,
+    handleCommandNav, handleConfirmSplit, handleSearchCommand, openReadingTab,
+    openTilesView,
   } = props
 
   const {
     currentTab, viewLevel, goToChapter, updateTab,
-    currentWorkspace, selectTab, openChatTab, openHebrewTab, openLearnTab, openScrollTab,
+    currentWorkspace, recentReadingTab, selectTab, openChatTab, openHebrewTab, openLearnTab, openScrollTab,
     openMemorizeTab, openWikiTab, openHubNoteTab, openStudiesTab, openArticlesTab,
     openHistoryTab,
   } = useTabs()
   const {
     hotkeys, getHotkey, setHotkey, resetHotkeys, DEFAULT_HOTKEYS,
-    fontSize, changeFontSize, darkMode, toggleDarkMode, showQuickAsk,
+    fontSize, setFontSize, changeFontSize, darkMode, toggleDarkMode, showQuickAsk,
     hebrewOnly, persist, sessionToken, setSessionToken, syncStatus,
   } = useSettings()
   const { dispatch } = useToggles()
@@ -117,7 +117,7 @@ export default function AppOverlays(props) {
           resetHotkeys={resetHotkeys}
           DEFAULT_HOTKEYS={DEFAULT_HOTKEYS}
           fontSize={fontSize}
-          changeFontSize={changeFontSize}
+          setFontSize={setFontSize}
           darkMode={darkMode}
           toggleDarkMode={toggleDarkMode}
           showQuickAsk={showQuickAsk}
@@ -199,19 +199,8 @@ export default function AppOverlays(props) {
         switch (tab) {
           case 'read': {
             setShowCommand(false); setShowMobileMenu(false)
-            // "Read" must only land on a scripture-reading tab — a learn/hebrew/
-            // wiki/memorize tab must not masquerade as Read (bug: showed Learn).
-            const READ_VIEWS = ['chapter', 'book', 'work', 'library']
-            const alreadyReading = READ_VIEWS.includes(currentTab?.view)
-            const readTab = currentWorkspace?.tabs?.slice().reverse().find(t => READ_VIEWS.includes(t.view))
-            if (readTab && readTab.id !== currentTab?.id) {
-              selectTab(readTab.id)
-            } else if (!alreadyReading) {
-              // No other reading tab — exit any study/collection view to the grid
-              setCollection(null); setStudyWeek(null)
-              openLibraryView()
-            }
-            // Already reading where you left off — stay put.
+            if (!recentReadingTab) openReadingTab()
+            else if (recentReadingTab.id !== currentTab?.id) selectTab(recentReadingTab.id)
             break
           }
           case 'chat': {
@@ -232,7 +221,9 @@ export default function AppOverlays(props) {
             if (currentTab?.view === 'hebrew' && currentTab?.viewRef) {
               updateTab(currentTab.id, { viewRef: null, label: 'Hebrew' })
             } else {
-              openHebrewTab()
+              const existing = currentWorkspace?.tabs.find(t => t.view === 'hebrew')
+              if (existing) selectTab(existing.id)
+              else openHebrewTab()
             }
             break
           case 'scroll':
@@ -282,7 +273,7 @@ export default function AppOverlays(props) {
       />
 
       {/* Spacer to prevent content from being hidden behind bottom nav — hidden when UI is hidden */}
-      <div className={`sm:hidden transition-all duration-300 ${uiVisible ? 'h-14' : 'h-0'}`} />
+      <div className={`sm:hidden shrink-0 transition-all duration-300 ${uiVisible ? 'h-[calc(3.5rem+env(safe-area-inset-bottom))]' : 'h-0'}`} />
 
     </>
   )

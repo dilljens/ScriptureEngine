@@ -470,7 +470,11 @@ export function chatStream(messages, opts = {}) {
         case 'tool_progress': onToolProgress?.(event.tools || []); break
         case 'truncated': onTruncated?.(); break
         case 'done':
-          finish(() => { onDone?.(event); resolve(event) })
+          finish(() => {
+            const result = { ...event, job_id: jobId }
+            onDone?.(result)
+            resolve(result)
+          })
           break
         default: break // heartbeat and any future event types
       }
@@ -509,7 +513,8 @@ export function chatStream(messages, opts = {}) {
       const d = data?.data || {}
       if (Array.isArray(d.events)) {
         for (const ev of d.events) {
-          if (ev?.seq) lastSeq = Math.max(lastSeq, ev.seq)
+          if (ev?.seq && ev.seq <= lastSeq) continue
+          if (ev?.seq) lastSeq = ev.seq
           processEvent(ev)
           if (settled) return
         }
@@ -521,6 +526,7 @@ export function chatStream(messages, opts = {}) {
           finish(() => {
             const ev = {
               type: 'done',
+              job_id: jobId,
               usage: d.done.usage || {},
               cost: d.done.cost,
               model: d.done.model,

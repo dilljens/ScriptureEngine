@@ -216,15 +216,17 @@ class ChatJob:
             self.status = "failed"
             self.error = str(e)
             self.emit({"type": "error", "message": f"Chat job failed: {e}"})
-        self._persist()
         if self.status == "done":
             self._save_to_conversation()
+        # Other workers can poll the terminal snapshot once the conversation
+        # save has been attempted, so their browser fallback finds that row.
+        self._persist()
 
     # ── completion side-effects ─────────────────────────────────────────
 
     def _save_to_conversation(self) -> None:
         """Best-effort: persist the finished assistant message to the session.
-        Client remains the source of truth; this survives a full app kill."""
+        The browser fallback uses the same message ID if this write fails."""
         session_id = self.body.get("session_id") or ""
         if not session_id:
             return
@@ -251,6 +253,11 @@ class ChatJob:
                     metadata={
                         "client_message_id": f"job-{self.id}",
                         "source": "chat_job",
+                        "reasoning_content": self.final_reasoning,
+                        "usage": self.usage,
+                        "cost": self.cost,
+                        "model": self.model,
+                        "tool_results": self.tool_results,
                         "finish_reason": self.finish_reason,
                         "tool_count": len(self.tool_results),
                     },

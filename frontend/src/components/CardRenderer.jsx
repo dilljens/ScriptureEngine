@@ -232,6 +232,9 @@ function GematriaCardRenderer({ card, showAnswer }) {
 // When hebrewOnly is true, hide transliteration on front (pure immersion)
 function VocabCardRenderer({ card, showAnswer, hebrewOnly }) {
   const { word, transliteration, definition, lemma, language } = card.data || {}
+  const respelling = card.data?.pronunciation_respelling || card.data?.respelling || transliteration || ''
+  const mouthHint = card.data?.mouth_hint || ''
+  const isAutoGuide = Boolean(respelling && !card.data?.pronunciation_respelling && !card.data?.respelling)
   const isHebrew = language === 'hebrew' || !language
   const [audioUrl, setAudioUrl] = useState(null)
   const playAudio = (e) => {
@@ -261,6 +264,9 @@ function VocabCardRenderer({ card, showAnswer, hebrewOnly }) {
       {transliteration && !showAnswer && !hebrewOnly && (
         <p className="text-xs text-neutral-400 italic">{transliteration}</p>
       )}
+      {respelling && !showAnswer && !hebrewOnly && (
+        <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium" title={isAutoGuide ? "Pronunciation (from transliteration)" : "Visual speaking guide — say it like this"}>[{respelling}] 🔊</p>
+      )}
       {!showAnswer && hebrewOnly && (
         <p className="text-xs text-neutral-400 mt-2">What does this word mean?</p>
       )}
@@ -268,6 +274,8 @@ function VocabCardRenderer({ card, showAnswer, hebrewOnly }) {
         <div className="mt-3 p-3 rounded-lg bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800">
           <p className="text-sm font-medium text-blue-700 dark:text-blue-300">{definition || '—'}</p>
           {transliteration && <p className="text-xs text-neutral-500 mt-1">{transliteration}</p>}
+          {respelling && <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium mt-0.5">[{respelling}] 🔊</p>}
+          {mouthHint && <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1">💡 {mouthHint}</p>}
           {lemma && <p className="text-[10px] text-neutral-400 mt-1">Strong's: {lemma}</p>}
         </div>
       )}

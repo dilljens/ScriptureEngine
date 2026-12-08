@@ -159,9 +159,12 @@ export function SettingsProvider({ children }) {
     })
   }, [])
 
-  const changeFontSize = useCallback((delta) => {
-    persist({ fontSize: Math.max(60, Math.min(200, (settings.fontSize || 100) + delta)) })
-  }, [settings.fontSize, persist])
+  const setFontSize = useCallback(size => {
+    if (Number.isFinite(size)) persist({ fontSize: Math.max(60, Math.min(200, Math.round(size))) })
+  }, [persist])
+  const changeFontSize = useCallback(delta => {
+    setFontSize((settings.fontSize ?? 100) + delta * 5)
+  }, [settings.fontSize, setFontSize])
 
   const toggleDarkMode = useCallback(() => {
     persist({ darkMode: !settings.darkMode })
@@ -185,6 +188,7 @@ export function SettingsProvider({ children }) {
 
   const value = {
     fontSize: settings.fontSize ?? 100,
+    setFontSize,
     changeFontSize,
     darkMode: settings.darkMode ?? false,
     toggleDarkMode,
@@ -211,6 +215,7 @@ export function useSettings() {
     // Fallback for testing / edge cases
     return {
       fontSize: 100,
+      setFontSize: () => {},
       changeFontSize: () => {},
       darkMode: false,
       toggleDarkMode: () => {},

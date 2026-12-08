@@ -47,11 +47,14 @@ test.describe('Navigation — chapter, book, work levels', () => {
     await expect(page.getByText('Exodus').first()).toBeVisible()
   })
 
-  test('new tab opens from + button in tab strip', async ({ page }) => {
-    const newTabBtn = page.locator('button[title="New workspace"]')
-    await expect(newTabBtn).toBeVisible()
-    await newTabBtn.click()
-    await expect(page.getByText('New Workspace').first()).toBeVisible({ timeout: 5000 })
+  test('create a subject and open a reading tab from the desktop tab strip', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === 'mobile-chromium', 'Mobile uses the tab switcher')
+    const strip = page.getByRole('navigation', { name: 'Study tabs' })
+    await strip.getByRole('button', { name: 'New workspace' }).click()
+    await expect(strip.getByRole('combobox').locator('option:checked')).toHaveText('New Workspace')
+    await strip.getByRole('button', { name: 'New tab' }).click()
+    await page.getByRole('dialog', { name: 'New tab' }).getByRole('button', { name: 'Reading', exact: true }).click()
+    await expect(strip.getByRole('button', { name: 'Library', exact: true })).toHaveAttribute('aria-current', 'page')
   })
 })
 
@@ -168,16 +171,15 @@ test.describe('Navigation — library and work views', () => {
   })
 
   test('library view shows all works', async ({ page }) => {
-    // Zoom out three times: chapter → book → work → library
+    const main = page.getByRole('main')
     await page.keyboard.press('ArrowUp') // chapter → book
-    await page.waitForTimeout(500)
+    await expect(main.getByRole('button', { name: '6', exact: true })).toBeVisible()
     await page.keyboard.press('ArrowUp') // book → work
-    await page.waitForTimeout(500)
+    await expect(main.getByRole('heading', { name: 'Old Testament', exact: true })).toBeVisible()
     await page.keyboard.press('ArrowUp') // work → library
 
-    // Library view should show all work cards
-    await expect(page.getByText('Old Testament').first()).toBeVisible({ timeout: 5000 })
-    await expect(page.getByText('New Testament').first()).toBeVisible({ timeout: 5000 })
-    await expect(page.getByText('Book of Mormon').first()).toBeVisible({ timeout: 5000 })
+    for (const name of ['Old Testament', 'New Testament', 'Book of Mormon']) {
+      await expect(main.getByRole('heading', { name, exact: true })).toBeVisible()
+    }
   })
 })

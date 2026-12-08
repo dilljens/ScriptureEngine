@@ -3,6 +3,10 @@ import { game as defense } from './defense/game.mjs';
 import { game as swarm } from './reverse-defense/game.mjs';
 import { createLab } from './lab.mjs';
 import { entries, opening, transfer } from './biblical-hebrew.mjs';
+import { nextStudyPrompt } from '../game-ui/study-order.mjs';
+import { lockPageZoom } from '../src/lib/page-zoom.js';
+
+lockPageZoom();
 
 const $ = id => document.getElementById(id);
 const modules = { factory, defense, swarm };
@@ -98,7 +102,6 @@ const words = entries.map(({ id, headword, gloss, reading }, i) => ({
   distractors: [3, 9, 13].map(step => entries[(i + step) % entries.length].gloss),
 }));
 const decks = { passages: opening, words, check: [transfer] };
-const cursor = { passages: 0, words: 0, check: 0 };
 let mode = 'passages';
 let card;
 let answered;
@@ -110,7 +113,7 @@ function counts() {
 
 function drawQuestion() {
   const deck = decks[mode];
-  card = deck[cursor[mode] % deck.length];
+  card = nextStudyPrompt(deck, lab.data.study, answered ? card : null);
   answered = false;
   $('study-question').textContent = card.question;
   $('study-verse').textContent = card.text;
@@ -162,7 +165,7 @@ for (const button of document.querySelectorAll('[data-mode]')) button.addEventLi
 });
 $('study-next').addEventListener('click', () => {
   if (mode === 'check') setMode('passages');
-  else { cursor[mode]++; drawQuestion(); }
+  else drawQuestion();
   $('study-choices').querySelector('button')?.focus();
 });
 document.querySelector('.lab-practice-link').addEventListener('click', () => { $('practice').open = true; });

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useTabs } from '../tabContext'
+import { revealGridItem } from '../lib/reveal-grid-item'
 
 const CHAPTER_COUNTS = {
   gen:50, exo:40, lev:27, num:36, deu:34, josh:24, judg:21, ruth:4,
@@ -50,6 +51,7 @@ export default function BookView({ bookId }) {
   const { goToChapter, currentTab } = useTabs()
   const [search, setSearch] = useState('')
   const inputRef = useRef(null)
+  const returnChapter = currentTab?.returnTo
   let bookInfo = null
 
   // NOTE: no autofocus here on purpose. Stealing focus on mount eats the
@@ -104,9 +106,10 @@ export default function BookView({ bookId }) {
           placeholder="chapter #" />
       </div>
       {search && <p className="text-sm text-blue-600 dark:text-blue-400 mb-3">Jump to chapter: <strong>{search}</strong> <kbd className="text-[10px] font-mono bg-blue-100 dark:bg-blue-900/50 px-1 rounded ml-1">Enter</kbd></p>}
-      <div className="grid grid-cols-8 sm:grid-cols-10 md:grid-cols-12 gap-1.5">
+      <div className="grid grid-cols-6 sm:grid-cols-10 md:grid-cols-12 gap-1.5">
         {filtered.map(ch => <button key={ch} onClick={() => goToChapter(currentTab?.id, bookId, ch)}
-          className={`px-2 py-1.5 rounded text-xs font-mono text-center transition-all cursor-pointer ${search && String(ch).startsWith(search) ? 'bg-blue-100 dark:bg-blue-900/50 border-blue-400 text-blue-700 dark:text-blue-300 border-2 shadow-sm' : 'text-neutral-600 dark:text-neutral-400 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 hover:bg-blue-50 dark:hover:bg-blue-900/20 hover:border-blue-300'}`}>{ch}</button>)}
+          ref={ch === returnChapter ? revealGridItem : undefined} aria-current={ch === returnChapter ? 'location' : undefined}
+          className={`min-h-10 scroll-my-24 px-1 rounded-md border text-sm font-mono text-center cursor-pointer ${ch === returnChapter ? 'bg-blue-100 dark:bg-blue-950 border-blue-500 text-blue-900 dark:text-blue-200 font-bold ring-1 ring-blue-500' : 'text-neutral-700 dark:text-neutral-300 bg-white dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 hover:bg-blue-50 dark:hover:bg-blue-900/20 hover:border-blue-300'}`}>{ch}</button>)}
       </div>
     </div>
   )

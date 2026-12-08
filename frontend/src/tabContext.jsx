@@ -52,12 +52,37 @@ function saveState(state) {
       workspaces: state.workspaces,
       activeWorkspace: state.activeWorkspace,
       activeTab: state.activeTab,
+      recentTabIds: state.recentTabIds,
     }))
   } catch {}
 }
 
+const READING_VIEWS = new Set(['chapter', 'book', 'work', 'library'])
+
+function recentTab(tabs, recentIds = []) {
+  return recentIds.map(id => tabs.find(tab => tab.id === id)).find(Boolean) || tabs[0]
+}
+
 function reducer(state, action) {
-  let s
+  const next = reduceTabs(state, action)
+  if (next === state) return state
+  const openIds = new Set(next.workspaces.flatMap(w => w.tabs.map(t => t.id)))
+  next.recentTabIds = [...new Set([next.activeTab, ...(next.recentTabIds || [])])].filter(id => openIds.has(id))
+  saveState(next)
+  return next
+}
+
+function updateWorkspace(state, id, update) {
+  return { ...state, workspaces: state.workspaces.map(w => w.id === id ? update(w) : w) }
+}
+
+function updateTabInWorkspace(state, id, update) {
+  return updateWorkspace(state, state.activeWorkspace, w => ({
+    ...w, tabs: w.tabs.map(t => t.id === id ? update(t) : t),
+  }))
+}
+
+function reduceTabs(state, action) {
   switch (action.type) {
     case 'INIT': {
       const loaded = loadState()
@@ -88,62 +113,38 @@ function reducer(state, action) {
       return loaded
     }
 
-    case 'NEW_WORKSPACE':
-      s = { ...state }
-      s.workspaces = [...s.workspaces, {
-        id: genId(),
-        name: action.name || 'New Workspace',
-        tabs: [],
-      }]
-      s.activeWorkspace = s.workspaces[s.workspaces.length - 1].id
-      s.activeTab = null
-      saveState(s)
-      return s
-
-    case 'RENAME_WORKSPACE': {
-      s = { ...state }
-      s.workspaces = s.workspaces.map(w =>
-        w.id === action.id ? { ...w, name: action.name } : w
-      )
-      saveState(s)
-      return s
+    case 'NEW_WORKSPACE': {
+      const workspace = { id: genId(), name: action.name || 'New Workspace', tabs: [] }
+      return { ...state, workspaces: [...state.workspaces, workspace], activeWorkspace: workspace.id, activeTab: null }
     }
 
-    case 'DELETE_WORKSPACE':
-      s = { ...state }
-      s.workspaces = s.workspaces.filter(w => w.id !== action.id)
-      if (s.activeWorkspace === action.id) {
-        s.activeWorkspace = s.workspaces[0]?.id || null
-        const ws = s.workspaces.find(w => w.id === s.activeWorkspace)
-        s.activeTab = ws?.tabs[0]?.id || null
-      }
-      saveState(s)
-      return s
+    case 'RENAME_WORKSPACE':
+      return updateWorkspace(state, action.id, w => ({ ...w, name: action.name }))
 
-    case 'SELECT_WORKSPACE':
-      s = { ...state }
-      s.activeWorkspace = action.id
-      const wsTarget = s.workspaces.find(w => w.id === action.id)
-      s.activeTab = wsTarget?.tabs[0]?.id || null
-      saveState(s)
-      return s
+    case 'DELETE_WORKSPACE': {
+      const workspaces = state.workspaces.filter(w => w.id !== action.id)
+      if (state.activeWorkspace !== action.id) return { ...state, workspaces }
+      const ws = workspaces[0]
+      return {
+        ...state, workspaces, activeWorkspace: ws?.id || null,
+        activeTab: recentTab(ws?.tabs || [], state.recentTabIds)?.id || null,
+      }
+    }
+
+    case 'SELECT_WORKSPACE': {
+      const ws = state.workspaces.find(w => w.id === action.id)
+      if (!ws || ws.id === state.activeWorkspace) return state
+      return { ...state, activeWorkspace: ws.id, activeTab: recentTab(ws.tabs, state.recentTabIds)?.id || null }
+    }
 
     case 'NEW_TAB': {
-      s = { ...state }
-      const ws = s.workspaces.find(w => w.id === s.activeWorkspace)
+      const ws = state.workspaces.find(w => w.id === state.activeWorkspace)
       if (!ws) return state
-      // Singleton views (hebrew/learn/scroll/chat): their openers already assume
-      // one instance, but racy double-dispatches slip past the check-then-act
-      // in the opener. Enforce it here — focus the existing tab instead.
-      const SINGLETONS = ['hebrew', 'learn', 'scroll', 'chat']
-      if (SINGLETONS.includes(action.view || 'chapter')) {
-        const dupe = ws.tabs.find(t => t.view === action.view && (t.viewRef || null) === (action.viewRef || null))
-        if (dupe) {
-          s.activeTab = dupe.id
-          saveState(s)
-          return s
-        }
-      }
+      // Enforce singleton opens here too: two rapid opens may see stale state.
+      const singletons = ['hebrew', 'learn', 'scroll', 'chat', 'memorize', 'tiles']
+      const existing = singletons.includes(action.view) && ws.tabs.find(t =>
+        t.view === action.view && (t.viewRef || null) === (action.viewRef || null))
+      if (existing) return { ...state, activeTab: existing.id }
       const tab = {
         id: genId(),
         book: action.book || 'isa',
@@ -154,67 +155,46 @@ function reducer(state, action) {
         highlights: action.highlights || [],
         companion: null,
       }
-      ws.tabs = [...ws.tabs, tab]
-      s.activeTab = tab.id
-      saveState(s)
-      return s
+      return { ...updateWorkspace(state, ws.id, w => ({ ...w, tabs: [...w.tabs, tab] })), activeTab: tab.id }
     }
 
-    case 'CLOSE_TAB':
-      s = { ...state }
-      const wsClose = s.workspaces.find(w => w.id === s.activeWorkspace)
-      if (!wsClose) return state
-      wsClose.tabs = wsClose.tabs.filter(t => t.id !== action.id)
-      if (s.activeTab === action.id) {
-        s.activeTab = wsClose.tabs[wsClose.tabs.length - 1]?.id || null
+    case 'CLOSE_TAB': {
+      const ws = state.workspaces.find(w => w.tabs.some(t => t.id === action.id))
+      if (!ws) return state
+      const tabs = ws.tabs.filter(t => t.id !== action.id)
+      return {
+        ...updateWorkspace(state, ws.id, w => ({ ...w, tabs })),
+        activeTab: state.activeTab === action.id ? recentTab(tabs, state.recentTabIds)?.id || null : state.activeTab,
       }
-      saveState(s)
-      return s
+    }
 
     case 'MOVE_TAB': {
-      s = { ...state }
-      const fromWs = s.workspaces.find(w => w.id === action.fromWorkspaceId)
-      const toWs = s.workspaces.find(w => w.id === action.toWorkspaceId)
-      if (!fromWs || !toWs) return state
-      const tab = fromWs.tabs.find(t => t.id === action.tabId)
-      if (!tab) return state
-      fromWs.tabs = fromWs.tabs.filter(t => t.id !== action.tabId)
-      toWs.tabs = [...toWs.tabs, tab]
-      // If moved from active workspace, update activeTab
-      if (s.activeWorkspace === action.fromWorkspaceId && s.activeTab === action.tabId) {
-        s.activeWorkspace = action.toWorkspaceId
+      const from = state.workspaces.find(w => w.id === action.fromWorkspaceId)
+      const to = state.workspaces.find(w => w.id === action.toWorkspaceId)
+      const tab = from?.tabs.find(t => t.id === action.tabId)
+      if (!tab || !to || from.id === to.id) return state
+      const next = updateWorkspace(state, from.id, w => ({ ...w, tabs: w.tabs.filter(t => t.id !== tab.id) }))
+      return {
+        ...updateWorkspace(next, to.id, w => ({ ...w, tabs: [...w.tabs, tab] })),
+        activeWorkspace: state.activeTab === tab.id ? to.id : state.activeWorkspace,
       }
-      saveState(s)
-      return s
     }
 
-    case 'SELECT_TAB':
-      s = { ...state }
-      s.activeTab = action.id
-      saveState(s)
-      return s
-
-    case 'UPDATE_TAB': {
-      s = { ...state }
-      const wsU = s.workspaces.find(w => w.id === s.activeWorkspace)
-      if (!wsU) return state
-      wsU.tabs = wsU.tabs.map(t =>
-        t.id === action.id ? { ...t, ...action.updates } : t
-      )
-      saveState(s)
-      return s
+    case 'SELECT_TAB': {
+      const ws = state.workspaces.find(w => w.tabs.some(t => t.id === action.id))
+      return ws ? { ...state, activeWorkspace: ws.id, activeTab: action.id } : state
     }
 
-    case 'SPLIT_VIEW': {
-      s = { ...state }
-      const wsSv = s.workspaces.find(w => w.id === s.activeWorkspace)
-      if (!wsSv) return state
-      wsSv.tabs = wsSv.tabs.map(t =>
-        t.id === action.tabId ? { ...t, companion: action.companionId || null } : t
-      )
-      saveState(s)
-      return s
-    }
+    case 'UPDATE_TAB':
+      return updateTabInWorkspace(state, action.id, tab => {
+        const { updates } = action
+        const moved = ['view', 'viewRef', 'book', 'chapter'].some(k => k in updates && updates[k] !== tab[k])
+        const leftLibrary = 'view' in updates && tab.view === 'library' && updates.view !== 'library'
+        return { ...tab, ...(moved ? { returnTo: null } : {}), ...(leftLibrary ? { collection: null, studyWeek: null } : {}), ...updates }
+      })
+
+    case 'SPLIT_VIEW':
+      return updateTabInWorkspace(state, action.tabId, t => ({ ...t, companion: action.companionId || null }))
 
     default:
       return state
@@ -517,6 +497,8 @@ export function TabProvider({ children }) {
     ? currentWorkspace.tabs.find(t => t.id === state.activeTab) || currentWorkspace.tabs[0]
     : null
 
+  const recentReadingTab = recentTab(currentWorkspace?.tabs.filter(t => READING_VIEWS.has(t.view)) || [], state?.recentTabIds)
+
   // Current view level — reading + essays + studies + solo views all ladder to tiles
   const viewLevel = currentTab?.view || 'chapter'
   const viewUp = viewLevel === 'chapter' ? 'book' : viewLevel === 'book' ? 'work' : viewLevel === 'work' ? 'library' : viewLevel === 'library' ? 'tiles' : viewLevel === 'wiki' ? 'articles' : viewLevel === 'articles' ? 'tiles' : viewLevel === 'study' ? 'studies' : viewLevel === 'studies' ? 'tiles' : (viewLevel === 'hebrew' && currentTab?.viewRef) ? 'hebrew' : ['hebrew', 'learn', 'scroll', 'memorize', 'chat', 'hubnote', 'shared', 'passage-study', 'history'].includes(viewLevel) ? 'tiles' : null
@@ -532,6 +514,7 @@ export function TabProvider({ children }) {
       activeTab: state?.activeTab || null,
       currentWorkspace,
       currentTab,
+      recentReadingTab,
       viewLevel,
       viewRef: currentTab?.viewRef || null,
       viewUp,

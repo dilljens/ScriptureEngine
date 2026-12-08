@@ -1234,7 +1234,8 @@ def process_hebrew_review(node_id: str, rating: int = 3, user_id: str = "default
     stability, difficulty = (state[0], state[1]) if state else (0.0, 5.0)
     retention = read_hebrew_prefs(conn, user_id).get("desired_retention", DEFAULT_DESIRED_RETENTION)
 
-    if state:
+    was_reviewed = bool(state and state[3])
+    if was_reviewed:
         days_elapsed = days_since(state[3])
         s_fast = state[8] if len(state) > 8 and state[8] else None
         new_s, new_d, interval, new_sf = fsrs_schedule(max(stability, 0.25), difficulty, rating, days_elapsed,
@@ -1244,7 +1245,7 @@ def process_hebrew_review(node_id: str, rating: int = 3, user_id: str = "default
         new_s, new_d, interval, new_sf = _new_card_schedule(rating, retention)
     reviewed_at = datetime.datetime.now()
     cur_step = state[7] if state else 0
-    next_step, relearn_min = _learn_step_after(cur_step, rating, state is not None)
+    next_step, relearn_min = _learn_step_after(cur_step, rating, was_reviewed)
     if relearn_min is not None:
         # Intraday learning step: the card returns this session (1m/10m),
         # with stability still updated through the normal FSRS path.
@@ -3004,7 +3005,12 @@ def get_hebrew_next_lesson(user_id: str = "default", session_token: str = "",
         FROM hebrew_nodes n
         LEFT JOIN hebrew_progress p
           ON p.node_id = n.id AND p.user_id = ?
-        WHERE p.mastery IS NULL OR p.mastery < 0.8
+        WHERE (p.mastery IS NULL OR p.mastery < 0.8)
+          AND (
+              SELECT COUNT(DISTINCT trim(i.correct_answer))
+              FROM hebrew_practice_items i WHERE i.node_id = n.id
+                AND trim(i.correct_answer) != ''
+          ) >= 2
         ORDER BY n.level ASC, p.mastery ASC NULLS FIRST, n.id ASC
         LIMIT 1
     """, (user_id,)).fetchone()
@@ -3308,7 +3314,7 @@ def get_hebrew_images(limit: int = 50, offset: int = 0, source: str = ""):
 @router.post("/api/v1/hebrew/add-word")
 def add_hebrew_word_to_learning(
     word: str, user_id: str = "default", session_token: str = "",
-    authorization: str = Header("")
+    authorization: str = Header(""), lemma: str = "",
 ):
     """Add any Hebrew word to the user's FSRS learning queue.
 
@@ -3330,7 +3336,12 @@ def add_hebrew_word_to_learning(
 
     conn = sqlite3.connect(str(MEM_DB))
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys=OFF")
+    ensure_hebrew_schema_once(conn)
+    # OSHB encodes the prefixes as e.g. d/776 or b/7225.
+    lemma = lemma.rsplit("/", 1)[-1].strip()
+    if lemma and not re.fullmatch(r"\d{1,5}(?: [a-z])?", lemma):
+        conn.close()
+        raise HTTPException(400, "Invalid lexical lemma")
 
     # Strip niqqud for matching
     def strip_niqqud(t):
@@ -3343,13 +3354,17 @@ def add_hebrew_word_to_learning(
 
     # 1. Check if a vocab lesson already exists for this word
     existing = None
-    for lesson_row in conn.execute(
-        "SELECT node_id, content_json FROM hebrew_lessons WHERE node_id LIKE 'vocab_%'"
-    ).fetchall():
+    for lesson_row in conn.execute("""
+        SELECT l.node_id, l.content_json
+        FROM hebrew_lessons l JOIN hebrew_nodes n ON n.id = l.node_id
+        WHERE n.category = 'word' ORDER BY l.node_id LIKE 'vocab_%' DESC, l.node_id
+    """).fetchall():
         try:
             lesson_data = json.loads(lesson_row["content_json"])
             h = lesson_data.get("hebrew", "")
-            if h and strip_niqqud(h) == word_norm:
+            matches = (lemma in (str(lesson_data.get("lemma")), str(lesson_data.get("lemma_key")))
+                       if lemma else h and strip_niqqud(h) == word_norm)
+            if matches:
                 existing = lesson_row
                 break
         except (json.JSONDecodeError, TypeError):
@@ -3357,13 +3372,15 @@ def add_hebrew_word_to_learning(
 
     if existing:
         node_id = existing["node_id"]
+        content = lesson_data
     else:
         # 2. Look up the word in the lexicon/scripture DB using hebrew_plain (niqqud-stripped)
         scrip = get_db()
+        column, value = ("lemma", lemma) if lemma else ("hebrew_plain", word_norm)
         lex_row = scrip.execute(
-            "SELECT lemma, hebrew, hebrew_plain, transliteration, definition, frequency, part_of_speech, root_letters "
-            "FROM lexicon WHERE hebrew_plain = ? LIMIT 1",
-            (word_norm,)
+            f"SELECT lemma, hebrew, hebrew_plain, transliteration, definition, frequency, part_of_speech, root_letters "
+            f"FROM lexicon WHERE {column} = ? ORDER BY frequency DESC, lemma LIMIT 1",
+            (value,)
         ).fetchone()
 
         # Try lemma_gloss for English gloss
@@ -3381,25 +3398,28 @@ def add_hebrew_word_to_learning(
 
         # 3. Create a dynamic node ID
         import hashlib
+        word_clean = lex_row["hebrew"] or word_clean
         safe_word = word_clean[:20]
-        hash_suffix = hashlib.md5(word_clean.encode()).hexdigest()[:8]
+        hash_suffix = hashlib.sha256(lex_row["lemma"].encode()).hexdigest()[:8]
         node_id = f"custom_{safe_word}_{hash_suffix}"
 
         # 4. Create node
-        title = f"{word_clean} — {gloss_row['english_gloss'] if gloss_row else lex_row['definition'][:40]}"
+        definition = lex_row["definition"] or ""
+        gloss = (gloss_row["english_gloss"] if gloss_row else "") or definition[:80]
+        title = f"{word_clean} — {gloss}"
         conn.execute(
             "INSERT OR IGNORE INTO hebrew_nodes (id, title, level, category, description) VALUES (?, ?, 4, 'word', ?)",
             (node_id, title, f"Custom word: {word_clean}")
         )
 
         # 5. Create lesson content
-        gloss = gloss_row["english_gloss"] if gloss_row else ""
         content = {
             "node_id": node_id,
             "title": title,
             "category": "word",
             "level": 4,
             "hebrew": word_clean,
+            "lemma": lex_row["lemma"],
             "gloss": gloss,
             "transliteration": lex_row["transliteration"] or "",
             "root": lex_row["root_letters"] or "",
@@ -3434,12 +3454,30 @@ def add_hebrew_word_to_learning(
         (user_id, node_id)
     )
 
+    # Explicitly enroll an unreviewed word without pretending the user rated it.
+    # Do not reset existing schedules, including any directional review state.
+    conn.execute("""
+        INSERT OR IGNORE INTO hebrew_review_state (user_id, node_id, due)
+        SELECT ?, ?, datetime('now', 'localtime')
+        WHERE NOT EXISTS (
+            SELECT 1 FROM hebrew_review_state WHERE user_id = ? AND node_id = ?
+        ) AND EXISTS (
+            SELECT 1 FROM hebrew_progress WHERE user_id = ? AND node_id = ? AND attempts = 0
+        )
+    """, (user_id, node_id, user_id, node_id, user_id, node_id))
     conn.commit()
     conn.close()
 
     return {"ok": True, "data": {
         "node_id": node_id,
         "added_to_queue": True,
+        "vocabulary": {
+            "definition": content.get("definition") or content.get("gloss") or "",
+            "transliteration": content.get("transliteration") or "",
+            "lemma": content.get("lemma_key") or content.get("lemma") or "",
+            "pronunciation_respelling": content.get("pronunciation_respelling") or "",
+            "mouth_hint": content.get("mouth_hint") or "",
+        },
     }}
 
 
@@ -5343,6 +5381,124 @@ def get_hebrew_coverage(book: str = "", chapter: int = 0,
     }}
 
 
+# Graded reading ladder (Bullard/ETCBC difficulty, easiest first).
+# (node_id, book, chapter, level, title) — mirrors scripts/seed_hebrew_reading.py.
+READING_LADDER = [
+    ("read_exo11", "exo", 11, 4, "Exodus 11 — The Final Plague"),
+    ("read_exo14", "exo", 14, 4, "Exodus 14 — The Red Sea Crossing"),
+    ("read_exo24", "exo", 24, 4, "Exodus 24 — The Covenant Ceremony"),
+    ("read_num36", "num", 36, 4, "Numbers 36 — Inheritance of Daughters"),
+    ("read_deut5", "deu", 5, 4, "Deuteronomy 5 — The Ten Commandments"),
+    ("read_deut6", "deu", 6, 4, "Deuteronomy 6 — The Great Commandment"),
+    ("read_deut12", "deu", 12, 4, "Deuteronomy 12 — One Place of Worship"),
+    ("read_josh4", "josh", 4, 4, "Joshua 4 — The Twelve Stones"),
+    ("read_gen47", "gen", 47, 5, "Genesis 47 — Jacob Before Pharaoh"),
+    ("read_gen48", "gen", 48, 5, "Genesis 48 — Jacob Blesses Ephraim & Manasseh"),
+    ("read_gen1", "gen", 1, 5, "Genesis 1 — The Creation"),
+    ("read_gen2", "gen", 2, 5, "Genesis 2 — The Garden of Eden"),
+    ("read_gen3", "gen", 3, 5, "Genesis 3 — The Fall"),
+    ("read_gen12", "gen", 12, 5, "Genesis 12 — The Call of Abram"),
+    ("read_gen22", "gen", 22, 5, "Genesis 22 — The Binding of Isaac"),
+    ("read_exo3", "exo", 3, 5, "Exodus 3 — The Burning Bush"),
+    ("read_exo12", "exo", 12, 5, "Exodus 12 — The Passover"),
+    ("read_exo19", "exo", 19, 5, "Exodus 19 — At Mount Sinai"),
+    ("read_exo20", "exo", 20, 5, "Exodus 20 — The Ten Commandments"),
+    ("read_1sam1", "1sam", 1, 5, "1 Samuel 1 — Hannah's Prayer"),
+    ("read_1sam3", "1sam", 3, 5, "1 Samuel 3 — The Call of Samuel"),
+]
+
+
+@router.get("/api/v1/hebrew/reading-next")
+def get_hebrew_reading_next(user_id: str = "default", session_token: str = "",
+                             limit: int = 5, authorization: str = Header("")):
+    """What you know → what to read next.
+
+    Ranks the graded reading ladder by the learner's own known-word coverage
+    (mastery >= 0.8, same threshold as /coverage): ready (>=95%), stretch
+    (85-95%, ideal i+1), soon (<85%). Each entry carries its top unknown
+    words so the lesson can pre-teach them before reading.
+    """
+    user_id = _resolve_hebrew_read_user(user_id, session_token, authorization)
+    if not MEM_DB.exists():
+        raise HTTPException(404, "Hebrew DB not found")
+    conn = sqlite3.connect(str(MEM_DB))
+    conn.row_factory = sqlite3.Row
+    ensure_hebrew_schema_once(conn)
+    try:
+        mastered = conn.execute(
+            "SELECT COUNT(*) FROM hebrew_progress WHERE user_id=? AND mastery>=0.8",
+            (user_id,)).fetchone()[0]
+    except Exception:
+        mastered = 0
+    ranked = []
+    for node_id, book, chapter, level, title in READING_LADDER:
+        try:
+            scrip = get_db()
+        except Exception:
+            break
+        try:
+            cov = _chapter_coverage(conn, scrip, user_id, book, int(chapter))
+        except Exception:
+            continue
+        if not cov:
+            continue
+        c = cov.get("coverage", 0.0) or 0.0
+        status = "ready" if c >= 0.95 else ("stretch" if c >= 0.85 else "soon")
+        unknowns = cov.get("unknown") or []
+        ranked.append({
+            "node_id": node_id, "book": book, "chapter": int(chapter),
+            "level": level, "title": title, "coverage": c,
+            "tokens_known": cov.get("tokens_known", 0),
+            "tokens_total": cov.get("tokens_total", 0),
+            "status": status,
+            "pre_teach": [
+                {"surface": u.get("surface"), "count": u.get("count"),
+                 "node_id": u.get("node_id")} for u in unknowns[:8]
+            ],
+        })
+    conn.close()
+    # Sweet spot first: stretch (ideal i+1), then ready, then soon — each by coverage desc.
+    order = {"stretch": 0, "ready": 1, "soon": 2}
+    ranked.sort(key=lambda r: (order.get(r["status"], 3), -r["coverage"]))
+    return {"ok": True, "data": {
+        "mastered_nodes": mastered,
+        "recommendations": ranked[:max(1, min(limit, 21))],
+    }}
+
+
+@router.post("/api/v1/hebrew/reading-encounter")
+def post_hebrew_reading_encounter(body: dict, authorization: str = Header("")):
+    """Record a lookup as reading activity, never as an FSRS rating."""
+    token = _session_token_from_header(authorization) or body.get("session_token", "")
+    user_id = _require_hebrew_user(body.get("user_id", "default"), token)
+    surface = body.get("surface")
+    verse_id = body.get("verse_id", "")
+    action = body.get("action", "tapped")
+    if action != "tapped" or not isinstance(surface, str) or not isinstance(verse_id, str):
+        raise HTTPException(400, "Expected a tapped word and verse")
+    surface = surface.strip()
+    if not (re.fullmatch(r"[\u0590-\u05ff]{1,96}", surface) and
+            re.fullmatch(r"[a-zA-Z0-9_]{1,16}\.\d{1,3}\.\d{1,3}", verse_id)):
+        raise HTTPException(400, "Invalid Hebrew word or verse reference")
+    if not MEM_DB.exists():
+        raise HTTPException(404, "Hebrew DB not found")
+    with contextlib.closing(sqlite3.connect(str(MEM_DB))) as conn, conn:
+        conn.row_factory = sqlite3.Row
+        node_id = resolve_hebrew_node(conn, surface)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS hebrew_reading_lookups (
+                user_id TEXT NOT NULL, verse_id TEXT NOT NULL, word TEXT NOT NULL,
+                day TEXT NOT NULL, node_id TEXT,
+                PRIMARY KEY (user_id, verse_id, word, day)
+            )
+        """)
+        conn.execute("""
+            INSERT OR IGNORE INTO hebrew_reading_lookups (user_id, verse_id, word, day, node_id)
+            VALUES (?, ?, ?, date('now'), ?)
+        """, (user_id, verse_id, _anki_fold(surface), node_id or None))
+    return {"ok": True, "data": {"node_id": node_id, "verse_id": verse_id, "action": action}}
+
+
 def _chapter_coverage(conn, scrip, user_id: str, book: str, chapter: int):
     """Known-word coverage for one chapter (shared by the dial + milestones).
 
@@ -6523,6 +6679,9 @@ def get_hebrew_lesson(node_id: str):
     result["hebrew"] = _l.get("hebrew") or _l.get("glyph") or ""
     result["gloss"] = _l.get("gloss") or ""
     result["transliteration"] = _l.get("transliteration") or ""
+    # Track A: visual speaking guide surfaces top-level like transliteration
+    result["pronunciation_respelling"] = _l.get("pronunciation_respelling") or ""
+    result["mouth_hint"] = _l.get("mouth_hint") or ""
     practice_items = [
         {key: value for key, value in dict(p).items() if key != "correct_answer"}
         for p in practices

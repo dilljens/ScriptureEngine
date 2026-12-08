@@ -1,6 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import { gradePracticeAnswer } from '../components/HebrewLessonView'
 import { getAuthoritativeCorrect } from '../components/HebrewQuiz'
+import { stageAttempt, takeLessonVisit } from '../lib/hebrew-practice-order'
+
+describe('Hebrew staged practice order', () => {
+  it('rotates the opening pair on revisit and walks through fresh cues on retry', () => {
+    const pool = [11, 12, 13, 14, 15]
+    const backing = new Map()
+    const storage = { getItem: key => backing.get(key), setItem: (key, value) => backing.set(key, value) }
+    const first = takeLessonVisit('bet', storage)
+    expect(stageAttempt(pool, first, 0)).toEqual([11, 12])
+    expect(stageAttempt(pool, first, 1)).toEqual([13, 14])
+    const revisit = takeLessonVisit('bet', storage)
+    expect(stageAttempt(pool, revisit, 0)).toEqual([13, 14])
+    expect(takeLessonVisit('aleph', storage)).toBe(0)
+  })
+
+  it('does not duplicate items in a short stage', () => {
+    expect(stageAttempt([], 1, 1)).toEqual([])
+    expect(stageAttempt([11], 1, 1)).toEqual([11])
+    expect(stageAttempt([11, 12], 1, 0)).toEqual([12, 11])
+  })
+})
 
 describe('Hebrew practice grading', () => {
   it('grades exact multiple-choice answers', () => {

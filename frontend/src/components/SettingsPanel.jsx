@@ -10,7 +10,7 @@ const HOTKEY_LIST = [
   { action: 'fontUp', label: 'Increase font size' },
   { action: 'fontDown', label: 'Decrease font size' },
   { action: 'newTab', label: 'New tab' },
-  { action: 'goUp', label: 'Zoom out (chapter→book→work)' },
+  { action: 'goUp', label: 'Up a level (chapter→book→work)' },
   { action: 'prevChapter', label: 'Previous chapter' },
   { action: 'nextChapter', label: 'Next chapter' },
   { action: 'toggleSynonymous', label: 'Toggle: Synonymous' },
@@ -32,7 +32,7 @@ const HOTKEY_LIST = [
   { action: 'settingsPanel', label: 'Settings panel' },
 ]
 
-export default function SettingsPanel({ onClose, hotkeys, getHotkey, setHotkey, resetHotkeys, DEFAULT_HOTKEYS, fontSize, changeFontSize, darkMode, toggleDarkMode, showQuickAsk, onToggleQuickAsk, hebrewOnly, onToggleHebrewOnly, sessionToken, setSessionToken, syncStatus }) {
+export default function SettingsPanel({ onClose, hotkeys, getHotkey, setHotkey, resetHotkeys, DEFAULT_HOTKEYS, fontSize, setFontSize, darkMode, toggleDarkMode, showQuickAsk, onToggleQuickAsk, hebrewOnly, onToggleHebrewOnly, sessionToken, setSessionToken, syncStatus }) {
   const [editing, setEditing] = useState(null)
   const [tempKey, setTempKey] = useState('')
   const [recoveryKey, setRecoveryKey] = useState('')
@@ -66,7 +66,7 @@ export default function SettingsPanel({ onClose, hotkeys, getHotkey, setHotkey, 
       <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-2xl border border-neutral-200 dark:border-neutral-700 w-full max-w-lg mx-4 max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-200 dark:border-neutral-700">
           <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">Settings</h2>
-          <button onClick={onClose} className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 cursor-pointer text-lg">&times;</button>
+          <button onClick={onClose} aria-label="Close settings" className="grid size-10 place-items-center rounded-lg text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-700 cursor-pointer text-lg">&times;</button>
         </div>
 
         {/* Quick settings */}
@@ -78,12 +78,17 @@ export default function SettingsPanel({ onClose, hotkeys, getHotkey, setHotkey, 
               {darkMode ? 'On' : 'Off'}
             </button>
           </div>
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-neutral-700 dark:text-neutral-300">Font size</span>
-            <div className="flex items-center gap-2">
-              <button onClick={() => changeFontSize(-1)} className="px-2 py-0.5 rounded bg-neutral-100 dark:bg-neutral-700 text-sm cursor-pointer">−</button>
-              <span className="text-sm w-8 text-center">{fontSize}%</span>
-              <button onClick={() => changeFontSize(1)} className="px-2 py-0.5 rounded bg-neutral-100 dark:bg-neutral-700 text-sm cursor-pointer">+</button>
+          <div>
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="study-font-size" className="text-sm font-medium text-neutral-700 dark:text-neutral-300">Font size</label>
+              <output htmlFor="study-font-size" className="text-sm font-medium tabular-nums">{fontSize}%</output>
+            </div>
+            <input id="study-font-size" type="range" min={60} max={200} value={fontSize}
+              aria-valuetext={`${fontSize} percent`} onChange={e => setFontSize(e.target.valueAsNumber)}
+              className="h-10 w-full cursor-pointer accent-blue-600" />
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs text-neutral-600 dark:text-neutral-300">Changes scripture and chat text.</p>
+              <button onClick={() => setFontSize(100)} className="min-h-9 text-sm font-medium text-blue-700 dark:text-blue-300 hover:underline cursor-pointer">Reset</button>
             </div>
           </div>
           <div className="flex items-center justify-between">

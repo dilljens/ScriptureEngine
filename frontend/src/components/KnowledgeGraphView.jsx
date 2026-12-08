@@ -227,6 +227,7 @@ export default function KnowledgeGraphView({ centerVerse, onNavigate, onOpenTab 
         componentSpacing: 100,
         gravity: 0.25,
       },
+      userZoomingEnabled: !window.matchMedia('(pointer: coarse)').matches,
       wheelSensitivity: 0.3,
       minZoom: 0.2,
       maxZoom: 5,

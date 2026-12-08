@@ -9,7 +9,7 @@ test.describe('Chat streaming — real-time responses', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.clear())
     await page.goto('/')
-    await expect(page.locator('h1').first()).toContainText('Isaiah', { timeout: 20000 })
+    await expect(page.getByRole('combobox', { name: 'Display language' })).toBeVisible({ timeout: 20000 })
   })
 
   test('open chat tab via ? key', async ({ page }) => {
@@ -37,8 +37,6 @@ test.describe('Chat streaming — real-time responses', () => {
 
   test('suggestion buttons appear in welcome message', async ({ page }) => {
     await page.keyboard.press('?')
-    // Wait for welcome message to render
-    await page.waitForTimeout(2000)
     // Look for suggestion-style buttons (%%CLICK markers → buttons with text)
     const suggestionBtn = page.locator('button:has-text("Angel of YHWH"), button:has-text("temple"), button:has-text("Yom Kippur")').first()
     await expect(suggestionBtn).toBeVisible({ timeout: 10000 })
@@ -46,13 +44,11 @@ test.describe('Chat streaming — real-time responses', () => {
 
   test('clicking suggestion shows prebuilt response instantly', async ({ page }) => {
     await page.keyboard.press('?')
-    await page.waitForTimeout(2000)
-    // Click a suggestion button
-    const suggestion = page.locator('button:has-text("Yom Kippur")').first()
+    const suggestion = page.getByRole('button', { name: /How does Yom Kippur/ }).first()
     await expect(suggestion).toBeVisible({ timeout: 10000 })
     await suggestion.click()
-    // Prebuilt response should appear (no API call needed)
-    await expect(page.locator('text=/Yom Kippur|Day of Atonement/i').first()).toBeVisible({ timeout: 8000 })
+    // Look for the prebuilt answer, not the same words in the user's prompt.
+    await expect(page.getByText(/is the most detailed ritual type/)).toBeVisible({ timeout: 8000 })
   })
 
   test('response mode menu opens and can change mode', async ({ page }) => {

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 320">
+  <defs>
+    <linearGradient id="ground" x2="0" y2="1">
+      <stop stop-color="#263e30"/>
+      <stop offset="1" stop-color="#466049"/>
+    </linearGradient>
+    <pattern id="grass" width="67" height="49" patternUnits="userSpaceOnUse">
+      <path d="m8 17 2 3 2-4m36 21 2 4 4-4" stroke="#92aa75" opacity=".25" fill="none"/>
+      <path d="m30 10 4-1 3 3-6 1zm24 12 4-1 3 2-5 2z" fill="#233528" opacity=".55"/>
+    </pattern>
+    <g id="pine">
+      <ellipse cy="12" rx="16" ry="7" fill="#192c27" opacity=".6"/>
+      <path d="M-2 4h4v9h-4z" fill="#4b3629"/>
+      <path d="m0-27 9 14h-4l10 15h-7l11 10h-38l10-10h-6l10-15h-4z" fill="#203a2f" stroke="#172b21" stroke-width="1.6"/>
+      <path d="m0-23 6 10h-5l9 12H1L9 8H-9l6-10h-5l8-12h-4z" fill="#567858" opacity=".65"/>
+    </g>
+  </defs>
+  <path d="M0 0h800v320H0z" fill="url(#ground)"/>
+  <path d="M0 0h800v320H0z" fill="url(#grass)"/>
+  <path d="M0 74q103-60 230-40t218-4q113-35 352 5V0H0zM0 313q209-28 357-13t443-25v45H0z" fill="#233d31" opacity=".8"/>
+  <path d="M480 20q46 8 97-2 85 0 87 18t-50 28q-64-6-124 7t-46-24q3-23 36-27z" fill="#355a55" stroke="#203b38" stroke-width="6"/>
+  <path d="M488 37q15-3 30 0m37 10q21-4 38-2m25-15 13 1" stroke="#689086" opacity=".65" stroke-width="2" fill="none"/>
+  <g>
+    <use href="#pine" x="24" y="40"/><use href="#pine" x="45" y="48"/><use href="#pine" x="65" y="25"/><use href="#pine" x="88" y="55"/>
+    <use href="#pine" x="126" y="154"/><use href="#pine" x="104" y="136"/><use href="#pine" x="23" y="171"/><use href="#pine" x="49" y="162"/>
+    <use href="#pine" x="286" y="165"/><use href="#pine" x="312" y="151"/><use href="#pine" x="338" y="170"/>
+    <use href="#pine" x="91" y="293"/><use href="#pine" x="112" y="277"/><use href="#pine" x="136" y="298"/>
+    <use href="#pine" x="517" y="142"/><use href="#pine" x="542" y="159"/><use href="#pine" x="569" y="146"/>
+    <use href="#pine" x="722" y="44"/><use href="#pine" x="753" y="30"/><use href="#pine" x="766" y="64"/>
+    <use href="#pine" x="719" y="282"/><use href="#pine" x="746" y="295"/><use href="#pine" x="778" y="266"/>
+  </g>
+</svg>

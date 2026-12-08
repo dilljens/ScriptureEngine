@@ -4,6 +4,7 @@ import CardRenderer from './CardRenderer'
 import HebrewQuiz, { submitHebrewProgress } from './HebrewQuiz'
 import { reportIdleAnswer } from './HebrewIdleBar'
 import { stripMorphSeparators } from '../lib/hebrew-utils'
+import { stageAttempt, takeLessonVisit } from '../lib/hebrew-practice-order'
 import {
   ANSWER_MODES,
   answerModeForQuestion,
@@ -177,7 +178,7 @@ function StageItemCard({ card, onSubmitted, onContinue, isLast }) {
   )
 }
 
-function StagedPractice({ stages, nodeId, toCards, onGrade, onSwitchMode, title }) {
+function StagedPractice({ stages, visit, toCards, onGrade, onSwitchMode, onFinish, title }) {
   const [stageIdx, setStageIdx] = useState(0)
   const [cycle, setCycle] = useState(0)          // retry cycle → fresh item pair
   const [pos, setPos] = useState(0)
@@ -188,32 +189,21 @@ function StagedPractice({ stages, nodeId, toCards, onGrade, onSwitchMode, title 
   const stage = stages[stageIdx]
   const stageName = stage?.stage || 'stage'
   const stageLabel = stageName.charAt(0).toUpperCase() + stageName.slice(1)
-  const allItems = stage?.items || []
-
-  // 2 practice items per attempt; cycle through the stage's pool so retries
-  // present fresh items instead of rote repetition of the same pair.
-  const attemptItems = useMemo(() => {
-    if (allItems.length === 0) return []
-    const n = Math.min(2, allItems.length)
-    const start = (cycle * 2) % allItems.length
-    const picked = []
-    for (let k = 0; k < n; k++) picked.push(allItems[(start + k) % allItems.length])
-    return picked
-  }, [allItems, cycle])
+  const attemptItems = useMemo(() => stageAttempt(stage?.items || [], visit, cycle), [stage, visit, cycle])
 
   const cards = useMemo(() => toCards(attemptItems), [attemptItems, toCards])
   const current = cards[pos]
 
   // A stage with no practice items can never block the lesson — pass through.
   useEffect(() => {
-    if (!done && allItems.length === 0 && stage) {
+    if (!done && attemptItems.length === 0 && stage) {
       if (stageIdx + 1 < stages.length) {
         setStageIdx(stageIdx + 1)
       } else {
         setDone(true)
       }
     }
-  }, [allItems, stage, stageIdx, stages.length, done])
+  }, [attemptItems.length, stage, stageIdx, stages.length, done])
 
   const handleSubmitted = (card, _ans, correct) => {
     const cardIndex = cards.findIndex(item => item.id === card.id)
@@ -274,9 +264,9 @@ function StagedPractice({ stages, nodeId, toCards, onGrade, onSwitchMode, title 
         <p className="text-sm text-neutral-500 dark:text-neutral-400 mb-4">
           All {stages.length} stages passed — {title || 'practice'} complete.
         </p>
-        <button onClick={onSwitchMode}
+        <button onClick={() => onFinish?.()}
           className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium cursor-pointer transition-colors">
-          Continue to Quick practice
+          Back to curriculum
         </button>
       </div>
     )
@@ -351,6 +341,7 @@ function StagedPractice({ stages, nodeId, toCards, onGrade, onSwitchMode, title 
 export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
   const [node, setNode] = useState(null)
   const [practice, setPractice] = useState([])
+  const [practiceVisit, setPracticeVisit] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [audioPlaying, setAudioPlaying] = useState(null)
@@ -367,19 +358,25 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
 
   // Load lesson data
   useEffect(() => {
+    const abort = new AbortController()
+    const { signal } = abort
     setLoading(true)
+    setError(null)
     setPracticeAnswers({})
     Promise.all([
-      fetch(`/api/v1/hebrew/lesson/${nodeId}`).then(r => r.json()),
-      fetch(`/api/v1/hebrew/practice/${nodeId}`).then(r => r.json()),
+      fetch(`/api/v1/hebrew/lesson/${nodeId}`, { signal }).then(r => r.json()),
+      fetch(`/api/v1/hebrew/practice/${nodeId}`, { signal }).then(r => r.json()),
     ])
       .then(([nodeRes, practiceRes]) => {
+        if (signal.aborted) return
         if (!nodeRes.ok) throw new Error(nodeRes.detail || 'Failed to load')
         setNode(nodeRes.data)
         setPractice(practiceRes.data?.items || [])
+        setPracticeVisit(takeLessonVisit(nodeId))
       })
-      .catch(e => setError(e.message))
-      .finally(() => setLoading(false))
+      .catch(e => { if (!signal.aborted) setError(e.message) })
+      .finally(() => { if (!signal.aborted) setLoading(false) })
+    return () => abort.abort()
   }, [nodeId])
 
   // Fetch a word image for vocabulary lessons with a real Hebrew word.
@@ -395,15 +392,14 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
     return () => { cancelled = true }
   }, [node])
 
-  // Convert practice items to cards, sorted by difficulty (MC first = Math Academy scaffolding)
+  // Preserve the chosen stage order. Quick mode orders its own deck below.
   const practiceToCards = useCallback((items) => {
-    const sorted = [...items].sort((a, b) => (a.difficulty || 0) - (b.difficulty || 0))
-    return sorted.map((q, i) => {
+    return items.map(q => {
       const hebWord = node?.hebrew || node?.title?.match(/\(([^)]+)\)/)?.[1] || ''
       let opts = []
       try { opts = JSON.parse(q.options_json || '[]') } catch {}
       return {
-        id: `heb-practice-${nodeId}-${i}`,
+        id: `heb-practice-${nodeId}-${q.id}`,
         type: 'drill',
         data: {
           question_id: q.id,
@@ -493,7 +489,7 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
     }
   }, [playAudio])
 
-  const cards = useMemo(() => practiceToCards(practice), [practice, practiceToCards])
+  const cards = useMemo(() => practiceToCards([...practice].sort((a, b) => (a.difficulty || 0) - (b.difficulty || 0))), [practice, practiceToCards])
   const hebrewWord = node?.hebrew || node?.title?.split('—')[0]?.trim() || ''
   const explanation = node?.lesson?.explanation || ''
   // Micro-scaffolding stage map from the lesson payload (server-derived).
@@ -540,7 +536,7 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
 
   if (error) return (
     <div className="max-w-3xl mx-auto px-6 py-8">
-      <button onClick={onBack} className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline mb-4 cursor-pointer">← Back</button>
+      <button onClick={() => onBack?.()} className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline mb-4 cursor-pointer">← Back</button>
       <div className="p-4 rounded-xl bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-sm">{error}</div>
     </div>
   )
@@ -563,7 +559,7 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
     <div className="max-w-3xl mx-auto px-6 py-8">
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
-        <button onClick={onBack} className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">← Back</button>
+        <button onClick={() => onBack?.()} className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">← Back</button>
         <div className="flex items-center gap-2">
           {hasStages && cards.length > 0 && (
             <button onClick={() => togglePracticeMode(practiceMode === 'staged' ? 'quick' : 'staged')}
@@ -600,6 +596,14 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
           <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400">{node.category}</span>
         </div>
         <h2 className="text-lg font-semibold text-neutral-800 dark:text-neutral-200">{node.title}</h2>
+        {(node.lesson?.pronunciation_respelling || node.pronunciation_respelling) && (
+          <p className="text-sm font-medium text-emerald-700 dark:text-emerald-300 mt-1" title="Visual speaking guide — say it like this">
+            [{node.lesson?.pronunciation_respelling || node.pronunciation_respelling}] 🔊
+          </p>
+        )}
+        {(node.lesson?.mouth_hint || node.mouth_hint) && (
+          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">💡 {node.lesson?.mouth_hint || node.mouth_hint}</p>
+        )}
         {node.description && <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">{node.description}</p>}
       </div>
 
@@ -770,11 +774,13 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
       {cards.length > 0 ? (
         practiceMode === 'staged' && hasStages ? (
           <StagedPractice
+            key={nodeId}
             stages={stages}
-            nodeId={nodeId}
+            visit={practiceVisit}
             toCards={practiceToCards}
             onGrade={handleStagedGrade}
             onSwitchMode={() => togglePracticeMode('quick')}
+            onFinish={onBack}
             title={node?.title || 'Practice'}
           />
         ) : (
@@ -793,7 +799,7 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
       ) : (
         <div className="p-6 rounded-xl bg-neutral-50 dark:bg-neutral-900/50 border border-neutral-200 dark:border-neutral-700 text-center">
           <p className="text-sm text-neutral-500 dark:text-neutral-400 mb-4">No practice items for this lesson.</p>
-          <button onClick={onBack}
+          <button onClick={() => onBack?.()}
             className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium cursor-pointer transition-colors">
             ← Back
           </button>

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 400">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#8b96a4"/>
+      <stop offset=".9" stop-color="#eed9a0"/>
+    </linearGradient>
+    <pattern id="dirt" width="103" height="77" patternUnits="userSpaceOnUse">
+      <path d="m10 12 7-2m56 5 8 2M28 59l6-1m51 9 4 1" stroke="#ceb285" opacity=".4" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <path d="M0 0h1000v400H0z" fill="url(#sky)"/>
+  <circle cx="800" cy="61" r="36" fill="#ffdf96" opacity=".7"/>
+  <path d="M0 112 95 62l43 34 126-71 104 76 82-56 128 71 144-77 114 37 56-35 108 55v109H0z" fill="#66727a" opacity=".65"/>
+  <path d="M0 124 116 89l91 32 106-50 96 35 134-29 84 47 191-22 182 16v78H0z" fill="#4e615a"/>
+  <path d="M0 135q87-17 218-5 132 13 287 3t495 1v266H0z" fill="#5e6448"/>
+  <path d="M0 145q120-6 240 1t240-2 250 3 270-3v26H0zm0 120q122-4 246 2t274-3 239 4 241-1v29H0z" fill="#b29668"/>
+  <path d="M0 170h1000v18H0zm0 127h1000v24H0z" fill="#554c38" opacity=".65"/>
+  <path d="M0 130h1000v270H0z" fill="url(#dirt)"/>
+  <path d="M0 357q67-21 143 7 126-14 252 7 105-11 182 9 118-29 199-13t224-22v55H0z" fill="#333b30"/>
+  <path d="M12 385l8-18 5 15 5-11 6 13m624 5 6-16 6 12 5-9 6 12m266-13 8-20 5 16 7-8 5 13" stroke="#68745b" stroke-width="3" fill="none"/>
+</svg>

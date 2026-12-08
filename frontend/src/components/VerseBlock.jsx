@@ -492,7 +492,7 @@ export default function VerseBlock({ verse, toggles, poetryMode, chiasms, highli
                       }}
                     >
                       <span className={`text-lg leading-relaxed font-hebrew-biblical`}
-                        style={{ fontSize: '1.15em' }}>
+                        style={{ fontSize: 'calc(1.15rem * var(--study-text-scale, 1))' }}>
                         {wordClean}
                       </span>
                       {wordTranslit && (
@@ -516,7 +516,7 @@ export default function VerseBlock({ verse, toggles, poetryMode, chiasms, highli
               </div>
               {/* Fallback English */}
               {showEnglish && !hasWordGloss && (
-                <p className="text-sm leading-relaxed text-neutral-600 dark:text-neutral-400 mt-1.5 pt-1.5 border-t border-neutral-100 dark:border-neutral-800">
+                <p className="study-verse-line text-sm leading-relaxed text-neutral-600 dark:text-neutral-400 mt-1.5 pt-1.5 border-t border-neutral-100 dark:border-neutral-800">
                   {verse.text_english}
                 </p>
               )}
@@ -542,7 +542,7 @@ export default function VerseBlock({ verse, toggles, poetryMode, chiasms, highli
               {lines.map((line, i) => (
                 <div key={i} className="flex items-start gap-2 px-3 py-1.5 border-b border-neutral-100 dark:border-neutral-800 last:border-b-0">
                   <span className="text-[10px] text-neutral-300 dark:text-neutral-600 font-mono w-4 shrink-0 mt-1">{lines.length > 1 ? i + 1 : ''}</span>
-                  <p className="text-sm leading-relaxed text-neutral-800 dark:text-neutral-200">{line.english}</p>
+                  <p className="study-verse-line text-sm leading-relaxed text-neutral-800 dark:text-neutral-200">{line.english}</p>
                 </div>
               ))}
             </div>
@@ -550,7 +550,7 @@ export default function VerseBlock({ verse, toggles, poetryMode, chiasms, highli
             <div className="flex-1 min-w-0 py-1" dir="rtl">
               {lines.map((line, i) => (
                 <div key={i} className="flex items-start gap-2 px-3 py-1.5 border-b border-neutral-100 dark:border-neutral-800 last:border-b-0">
-                  <p className={`text-sm leading-relaxed text-neutral-800 dark:text-neutral-200 ${HEBREW_FONT}`} style={{ fontSize: '1.05em' }} dir="rtl">{stripMorphSeparators(line.hebrew)}</p>
+                  <p className={`study-verse-hebrew leading-relaxed text-neutral-800 dark:text-neutral-200 ${HEBREW_FONT}`} dir="rtl">{stripMorphSeparators(line.hebrew)}</p>
                 </div>
               ))}
             </div>
@@ -579,7 +579,7 @@ export default function VerseBlock({ verse, toggles, poetryMode, chiasms, highli
                   )}
                 </span>
                 {/* Verse text with footnote markers */}
-                <p className="text-base leading-[1.65] sm:text-sm sm:leading-relaxed text-neutral-800 dark:text-neutral-200 flex-1 min-w-0">
+                <p className="study-verse-body text-base leading-[1.65] sm:text-sm sm:leading-relaxed text-neutral-800 dark:text-neutral-200 flex-1 min-w-0">
                   {renderWithFootnotes(verse.text_english, footnotes, openFn, setOpenFn, setTooltip, tooltip)}
                 </p>
               </div>
