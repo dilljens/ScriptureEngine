@@ -63,7 +63,8 @@ it whole and regenerate the game from it.
 - **Depth:** tower composition vs enemy waves, farm-vs-push risk, total-info
   next-wave preview, boss armor rule, and per-socket targeting (`First` vs
   `Strong`; Beacons still prioritize bosses); endless modifiers rotate
-  Swift/Armored/Dense with Beacon armor counter.
+  Swift/Armored/Dense/Splitting (Splitting moths spawn two frail splitlings
+  when downed; Flare splash cleans them up; Beacons ignore Armored armor).
 - **Art/motion:** painted forest/trail SVG (host skin), warm lantern glow,
   core pulse/hurt, moths color by HP; hit sparks, damage floaters, core shake.
 - **Audio:** buy/upgrade, push/farm, hit, boss sting, hurt, clear, fail.
@@ -81,7 +82,9 @@ it whole and regenerate the game from it.
   every 7th spawn), Rally active ability (5 s boost, 24 s cooldown, banner
   scales it), alternating lane guard markers (light ×0.4 / heavy ×4; the safe
   lane alternates across forts, and one fort damage pool is shared across
-  occupied lanes so splitting/alternating never doubles incoming fire).
+  occupied lanes so splitting/alternating never doubles incoming fire), and
+  formation orders (Swarm balanced, Shieldwall +35% HP/-10% speed, Vanguard
+  +15% damage/+2% speed/-18% HP — applied to newly spawned units).
 - **Art/motion:** graph-paper/sketch style, valley background, unit bob,
   shields/capes/blades, damage floaters, death puffs, base break burst.
 - **Audio:** buy, tap, rally, hit, clear, victory.

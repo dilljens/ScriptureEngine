@@ -90,6 +90,11 @@ describe('game environments match the simulation contracts', () => {
     assert.equal(doAction(r, env, 'rally'), true)
     assert.ok(r.rallyCd > 0)
     assert.equal(doAction(r, env, 'rally'), false)
+    assert.equal(doAction(r, env, 'formation:phalanx'), true)
+    assert.equal(r.formation, 'phalanx')
+    assert.equal(doAction(r, env, 'formation:phalanx'), false)
+    assert.equal(doAction(r, env, 'formation:vanguard'), true)
+    assert.equal(r.formation, 'vanguard')
   })
 })
 

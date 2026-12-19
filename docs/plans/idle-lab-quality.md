@@ -160,3 +160,14 @@ patches. Host-only visual skin stays in `frontend/game-ui/game-ui.css`.
   backdrop ownership stays one CSS layer per scene; `ASSETS.md` updated.
 - **Tests:** upstream `../idle-lab` node tests pass; `npm run test:games`
   (sim + idle-lab + a11y Playwright) pass; full unit/build/WebKit checks.
+
+
+## Splitting nights & formation orders (2026-12-19)
+
+- **Mothlight:** fourth endless modifier Splitting night — downed moths spawn
+  two frail `splitling` enemies (distinct smaller render); Flare splash is the
+  answer; cycle is now Swift/Armored/Dense/Splitting every four nights.
+- **Stick Swarm:** Swarm/Shieldwall/Vanguard formation orders with HP/speed/
+  damage trade-offs for newly spawned units, order note + pressed state; host
+  bot/environment actions added. Value bot picks Vanguard early then Shieldwall;
+  fixed-order sims: Shieldwall/Vanguard clear ~236–239s vs Swarm 245s.

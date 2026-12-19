@@ -78,6 +78,7 @@
 .stick-swarm .ss-unit:nth-child(3n) .ss-body { animation-delay: -0.15s; }
 .stick-swarm .ss-unit:nth-child(3n + 1) .ss-body { animation-delay: -0.3s; }
 @keyframes ss-bob { from { transform: translateY(0); } to { transform: translateY(-2px); } }
+.stick-swarm .ss-order { margin: 4px 0 0; font-size: 0.72rem; opacity: 0.78; }
 .stick-swarm .ss-live { margin: 8px 0 0; font-size: 0.78rem; min-height: 1.2em; }
 .stick-swarm .ss-offline { margin: 2px 0 0; font-size: 0.74rem; color: var(--ss-moss); min-height: 1em; }
 .stick-swarm .ss-ups {

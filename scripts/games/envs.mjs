@@ -308,6 +308,11 @@ function buildSwarmActions() {
       (s) => (s.route ?? 'split') !== route,
       (s) => { s.route = route; return true }))
   }
+  for (const id of Object.keys(swarm.formations || {})) {
+    actions.push(makeAction(`formation:${id}`, `Formation ${swarm.formations[id].label}`,
+      (s) => (s.formation ?? 'swarm') !== id,
+      (s) => { s.formation = id; return true }))
+  }
   actions.push(makeAction('rally', 'Rally', (s) => !s.victory && (s.rallyCd ?? 0) <= 0, (s) => swarmRally(s)))
   actions.push(makeAction('wait', 'Wait', () => true, () => true))
   return actions
@@ -332,6 +337,7 @@ export const swarmEnv = {
     lifetime: Math.round(swarmLifetimeSalvage(state)),
     units: state.units.length,
     route: state.route,
+    formation: state.formation ?? 'swarm',
     upgrades: SWARM_UP_KEYS.map((k) => `${k[0]}${swarmLevel(state, k)}`).join(' '),
     base: state.target ? `${Math.max(0, Math.ceil(state.baseHp))}/${defenseBaseHp(state.target)}` : '—',
   }),
@@ -341,7 +347,8 @@ export const swarmEnv = {
     const hp = state.target ? Math.min(2, Math.floor((Math.max(0, state.baseHp) / defenseBaseHp(state.target)) * 3)) : 0
     const ups = SWARM_UP_KEYS.map((k) => Math.min(5, swarmLevel(state, k))).join('')
     const units = Math.min(2, Math.floor(state.units.length / 12))
-    return `${state.cleared}|${state.victory ? 1 : 0}|${cur}|${hp}|${units}|${ups}|${state.route ?? 'split'}|${(state.rallyCd ?? 0) > 0 ? 1 : 0}`
+    const form = state.formation === 'phalanx' ? 1 : state.formation === 'vanguard' ? 2 : 0
+    return `${state.cleared}|${state.victory ? 1 : 0}|${cur}|${hp}|${units}|${ups}|${state.route ?? 'split'}|${form}|${(state.rallyCd ?? 0) > 0 ? 1 : 0}`
   },
   features: (state) => {
     const feat = [
@@ -362,6 +369,8 @@ export const swarmEnv = {
     for (const k of SWARM_UP_KEYS) feat.push(Math.min(1, swarmLevel(state, k) / 8))
     feat.push(state.units.filter((u) => u.kind === 'shield').length ? 1 : 0)
     feat.push(state.units.filter((u) => u.kind === 'captain').length ? 1 : 0)
+    feat.push(state.formation === 'phalanx' ? 1 : 0)
+    feat.push(state.formation === 'vanguard' ? 1 : 0)
     return feat
   },
 }

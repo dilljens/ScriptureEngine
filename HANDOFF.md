@@ -360,3 +360,14 @@ app bug.
   formation stances and defense splitter enemy deferred; long-standing
   Hebrew Track B/C/D/E + Track G scheduler, recommendation UI, grammar/audio
   coverage, and stale legacy e2e specs.
+
+
+## Third follow-up: Splitting nights & formation orders (2026-12-19)
+
+- Upstream `idle-lab` pushed `ea16f4b63d57a6118b5e8713a5ccb831b8d9a31b`
+  (after `8bc6090`): Mothlight Splitting night modifier + splitling enemies;
+  Stick Swarm Swarm/Shieldwall/Vanguard formation orders; README updated.
+  `UPSTREAM_REVISION=ea16f4b`; host env/actions, sim tests, briefs and plan
+  checkboxes updated.
+- Verified: upstream node tests 52 pass; host `scripts/games/sim.test.mjs`
+  9 pass; full game gates re-run after sync. Skill live copies unchanged.

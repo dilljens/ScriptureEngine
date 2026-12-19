@@ -413,6 +413,12 @@ function swarmUpgradeScore(state, key, cost) {
 }
 
 function swarmSmartStep(state, env, rng, noise = 0) {
+  // Open with Vanguard for a fast base-1 break, then switch to Shieldwall so
+  // later forts keep more units alive; both orders beat default Swarm here.
+  const wantFormation = (state.cleared ?? 0) < 1 ? 'vanguard' : 'phalanx';
+  if ((state.formation ?? 'swarm') !== wantFormation && doAction(state, env, `formation:${wantFormation}`)) {
+    if (!noise || rng() >= noise) return true
+  }
   // Read the fort's lane guards: light guard (<=1) is the safe route; heavy
   // guard alternates upper/lower each base. Switch before spending this tick.
   if (env.laneGuards) {

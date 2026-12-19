@@ -24,6 +24,11 @@ const UPGRADES = [
   { key: "pace", name: "Pace", desc: "walk faster", base: 40, growth: 2.35 },
   { key: "banner", name: "War banner", desc: "captains + stronger rally", base: 35, growth: 2.1 },
 ];
+const FORMATIONS = {
+  swarm: { label: 'Swarm', blurb: 'balanced — no modifiers' },
+  phalanx: { label: 'Shieldwall', blurb: '+35% HP, -10% speed' },
+  vanguard: { label: 'Vanguard', blurb: '+15% damage, +2% speed, -18% HP' },
+};
 const DT = 0.1;
 const MAX_UNITS = 180;
 const FARM_CAP = 8 * 3600;
@@ -79,6 +84,7 @@ function makeState() {
     time: 0,
     acc: 0,
     route: 'split',
+    formation: 'swarm',
     rallyT: 0,
     rallyCd: 0,
     victory: false,
@@ -95,11 +101,16 @@ function spawnUnit(state) {
   const lane = state.route === 'short' ? 0 : state.route === 'long' ? 1 : state.spawnCount % 2;
   const plating = lv(state, "plating");
   const blades = lv(state, "blades");
-  const hp = kind === "captain"
+  const form = state.formation === 'phalanx' ? 'phalanx' : state.formation === 'vanguard' ? 'vanguard' : 'swarm';
+  const formHp = form === 'phalanx' ? 1.35 : form === 'vanguard' ? 0.82 : 1;
+  const formDmg = form === 'vanguard' ? 1.15 : 1;
+  const formSpeed = form === 'phalanx' ? 0.9 : form === 'vanguard' ? 1.02 : 1;
+  const baseHp = kind === "captain"
     ? 44 + plating * 18
     : kind === "shield"
       ? 50 + plating * 20 + lv(state, "escort") * 15
       : 18 + plating * 10;
+  const hp = baseHp * formHp;
   state.spawnCount += 1;
   state.units.push({
     id: state.nextId++,
@@ -108,9 +119,9 @@ function spawnUnit(state) {
     x: 80,
     hp,
     maxHp: hp,
-    dmg: kind === "captain" ? 2.6 + blades * 0.9 : kind === "shield" ? 0.7 + blades * 0.3 : 1.2 + blades * 0.5,
+    dmg: (kind === "captain" ? 2.6 + blades * 0.9 : kind === "shield" ? 0.7 + blades * 0.3 : 1.2 + blades * 0.5) * formDmg,
     atk: 0,
-    speed: (kind === "shield" ? 30 : kind === "captain" ? 38 : 46) * (1 + lv(state, "pace") * 0.08),
+    speed: (kind === "shield" ? 30 : kind === "captain" ? 38 : 46) * (1 + lv(state, "pace") * 0.08) * formSpeed,
   });
 }
 
@@ -232,6 +243,7 @@ export const game = {
     const base = state.target ? BASES[state.target - 1] : null;
     return base?.guards ? [...base.guards] : [1, 1];
   },
+  formations: FORMATIONS,
   mount(root, state, { changed }) {
     root.classList.add("stick-swarm");
     root.innerHTML = `${SPRITE_SHEET}
@@ -263,6 +275,12 @@ export const game = {
         <button type="button" data-route="short">Upper lane</button>
         <button type="button" data-route="long">Lower lane</button>
       </div>
+      <div class="ss-route" aria-label="Formation">
+        <button type="button" data-formation="swarm">Swarm</button>
+        <button type="button" data-formation="phalanx">Shieldwall</button>
+        <button type="button" data-formation="vanguard">Vanguard</button>
+      </div>
+      <p class="ss-order"></p>
       <div class="ss-actions">
         <button type="button" class="ss-rally" data-rally>Rally!</button>
       </div>
@@ -279,6 +297,8 @@ export const game = {
     const baseLayer = $(".ss-bases");
     const ups = $(".ss-ups");
     const routes = root.querySelectorAll('[data-route]');
+    const orders = root.querySelectorAll('[data-formation]');
+    const orderNote = $('.ss-order');
     const rallyBtn = $('[data-rally]');
     const scene = $('.ss-scene');
     const SVGNS = "http://www.w3.org/2000/svg";
@@ -329,6 +349,13 @@ export const game = {
       state.route = route.dataset.route;
       sound('tap');
       changed();
+      render();
+    });
+    for (const order of orders) order.addEventListener('click', () => {
+      state.formation = order.dataset.formation;
+      sound('tap');
+      changed();
+      render();
     });
 
     rallyBtn.addEventListener('click', () => {
@@ -400,6 +427,13 @@ export const game = {
           route.textContent = `Lower · ${shortLight ? 'heavy' : 'light'} ${fmtGuard(base.guards[1])}`;
           route.title = `Lower lane: longer, ${duty}`;
         }
+      }
+      const order = state.formation === 'phalanx' ? 'phalanx' : state.formation === 'vanguard' ? 'vanguard' : 'swarm';
+      const orderDef = FORMATIONS[order];
+      orderNote.textContent = `Order: ${orderDef.label} — ${orderDef.blurb}.`;
+      for (const btn of orders) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.formation === order));
+        btn.title = FORMATIONS[btn.dataset.formation].blurb;
       }
       const cd = state.rallyCd ?? 0;
       const rallyT = state.rallyT ?? 0;

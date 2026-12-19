@@ -25,11 +25,12 @@ const WAVES = [
 // Swift nights favor fast Lamp/Flare fire; Armored nights reward Beacons (which
 // ignore moth armor); Dense nights multiply targets for Flare splash.
 const ENDLESS_MODS = [
-  { id: 'swift', label: 'Swift night', blurb: 'faster, frailer moths', speed: 1.2, hp: 0.95, count: 1, gap: 0.92, bounty: 1, armor: 0 },
-  { id: 'armored', label: 'Armored night', blurb: 'moths gain 3 armor; Beacons ignore it', speed: 1, hp: 1.08, count: 1, gap: 1, bounty: 1.1, armor: 3 },
-  { id: 'dense', label: 'Dense night', blurb: 'more, softer moths for Flare splash', speed: 0.95, hp: 0.82, count: 1.4, gap: 0.9, bounty: 0.9, armor: 0 },
+  { id: 'swift', label: 'Swift night', blurb: 'faster, frailer moths', speed: 1.2, hp: 0.95, count: 1, gap: 0.92, bounty: 1, armor: 0, split: 0 },
+  { id: 'armored', label: 'Armored night', blurb: 'moths gain 3 armor; Beacons ignore it', speed: 1, hp: 1.08, count: 1, gap: 1, bounty: 1.1, armor: 3, split: 0 },
+  { id: 'dense', label: 'Dense night', blurb: 'more, softer moths for Flare splash', speed: 0.95, hp: 0.82, count: 1.4, gap: 0.9, bounty: 0.9, armor: 0, split: 0 },
+  { id: 'splitting', label: 'Splitting night', blurb: 'downed moths split into two splitlings; Flare splash cleans them up', speed: 1, hp: 1.02, count: 1, gap: 1, bounty: 1, armor: 0, split: 2 },
 ];
-const NEUTRAL_MOD = { id: 'none', label: '', blurb: '', speed: 1, hp: 1, count: 1, gap: 1, bounty: 1, armor: 0 };
+const NEUTRAL_MOD = { id: 'none', label: '', blurb: '', speed: 1, hp: 1, count: 1, gap: 1, bounty: 1, armor: 0, split: 0 };
 export function nightModifier(level) {
   if (level <= WAVES.length) return NEUTRAL_MOD;
   return ENDLESS_MODS[(level - WAVES.length - 1) % ENDLESS_MODS.length];
@@ -94,11 +95,12 @@ function makeWave(level, mode) {
       speed: w.speed,
       kind: 'moth',
       armor: mod.armor,
+      split: mod.split || 0,
       bounty: farming ? Math.max(1, Math.ceil(w.bounty * 0.5)) : w.bounty,
     });
   }
   if (w.boss) {
-    q.push({ t: 1.5, hp: w.boss.hp, speed: w.boss.speed, kind: 'boss', armor: mod.armor, bounty: w.boss.bounty });
+    q.push({ t: 1.5, hp: w.boss.hp, speed: w.boss.speed, kind: 'boss', armor: mod.armor, split: 0, bounty: w.boss.bounty });
   }
   q.sort((a, b) => a.t - b.t);
   return { level, mode, modifier: mod.id, modifierLabel: mod.label, q, i: 0, t: 0, enemies: [], baseHp: BASE_HP, baseMax: BASE_HP, nextId: 1 };
@@ -151,7 +153,7 @@ function tick(s) {
   a.t += DT;
   while (a.i < a.q.length && a.q[a.i].t <= a.t) {
     const e = a.q[a.i++];
-    a.enemies.push({ id: a.nextId++, hp: e.hp, max: e.hp, speed: e.speed, d: 0, kind: e.kind, armor: e.armor || 0, bounty: e.bounty });
+    a.enemies.push({ id: a.nextId++, hp: e.hp, max: e.hp, speed: e.speed, d: 0, kind: e.kind, armor: e.armor || 0, split: e.split || 0, bounty: e.bounty });
   }
   for (const e of a.enemies) e.d += e.speed * DT;
 
@@ -206,6 +208,16 @@ function tick(s) {
         s.last = e.kind === 'boss'
           ? `The boss moth dissolved (+${e.bounty} motes).`
           : `Moth felled (+${e.bounty} motes).`;
+        if (e.split > 0 && e.kind === 'moth') {
+          for (let n = 0; n < e.split; n++) {
+            const childHp = Math.max(1, Math.round(e.max * 0.35));
+            a.enemies.push({
+              id: a.nextId++, hp: childHp, max: childHp,
+              speed: e.speed * 1.12, d: Math.min(PATH_LEN - 1, e.d + (n ? 4 : 0)),
+              kind: 'splitling', armor: 0, split: 0, bounty: Math.max(1, Math.ceil(e.bounty * 0.25)),
+            });
+          }
+        }
       }
     }
   }
@@ -316,7 +328,7 @@ export function rewardStudy(state) {
   const bonus = 6 + state.cleared * 2;
   state.motes += bonus;
   state.last = `Lampwright's note read (+${bonus} motes).`;
-  return `+${bonus} motes. Scout tip: a Beacon prioritizes an armored boss; switch a tower to Target: Strong for armored nights.`;
+  return `+${bonus} motes. Scout tip: Beacons prioritize armored bosses; Flare splash clears Splitting-night splitlings.`;
 }
 
 // ---- UI ---------------------------------------------------------------
@@ -608,12 +620,14 @@ export function mount(root, state, { changed } = {}) {
         const p = pointAt(e.d);
         node.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`);
         const boss = e.kind === 'boss';
-        const r = boss ? 16 : 9;
+        const splitling = e.kind === 'splitling';
+        const r = boss ? 16 : splitling ? 6.5 : 9;
         const hp = Math.max(0.12, e.hp / e.max);
+        node.dataset.kind = splitling ? 'splitling' : boss ? 'boss' : 'moth';
         node.querySelector('.mtl-moth').setAttribute('r', String(r * (0.72 + 0.28 * hp)));
-        node.querySelector('.mtl-moth').setAttribute('fill', boss ? '#ff7ab8' : hp > 0.55 ? '#ffe6a3' : '#ff9d5c');
+        node.querySelector('.mtl-moth').setAttribute('fill', boss ? '#ff7ab8' : splitling ? '#d6c6ff' : hp > 0.55 ? '#ffe6a3' : '#ff9d5c');
         node.querySelector('.mtl-moth-glow').setAttribute('r', String(r * 2));
-        node.querySelector('.mtl-moth-glow').setAttribute('fill', boss ? '#ff7ab8' : '#ffe6a3');
+        node.querySelector('.mtl-moth-glow').setAttribute('fill', boss ? '#ff7ab8' : splitling ? '#d6c6ff' : '#ffe6a3');
       }
     }
     for (const [id, node] of enemyNodes) {

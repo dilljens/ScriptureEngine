@@ -189,13 +189,15 @@ Recommendations:
         "Recycle the line" for Foundry (+12% value/level) or Logistics (+20%
         extraction/level); resets shop/credits/doctrine/run contracts, keeps
         lifetime totals; only own-run contracts track `runShipped`.
-  - [x] Defense: **enemy modifiers** for endless nights (Swift/Armored/Dense
-        counters to Lamp/Beacon/Flare; splitter deferred) + per-socket targeting
-        mode (`First`/`Strong`, Beacons still boss-priority) with total-info
-        labels/tooltips; campaign balance and endless sim verified.
-  - [x] Swarm: **lane tactics** — alternating light/heavy guard lanes with
-        shared fort damage pool and slower upgrade saturation (formation
-        stances deferred; route duty shown on controls + map markers).
+  - [x] Defense: **enemy modifiers** for endless nights (Swift/Armored/Dense/
+        Splitting; splitlings from downed moths; counters to Lamp/Beacon/Flare)
+        + per-socket targeting mode (`First`/`Strong`, Beacons still
+        boss-priority) with total-info labels/tooltips; campaign balance and
+        endless sim verified.
+  - [x] Swarm: **lane + formation tactics** — alternating light/heavy guard
+        lanes with shared fort damage pool, slower upgrade saturation, and
+        Swarm/Shieldwall/Vanguard formation orders (route duty shown on
+        controls + map markers).
   - [x] Every change: sim tests → Playwright → screenshots → critic pass.
 - [ ] **Phase 3 — Engine decision gate (timebox: 0.5 day spike when needed)**
   - [ ] Trigger: a game idea needs sprites/animation/physics/tilemaps that
