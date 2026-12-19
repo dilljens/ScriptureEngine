@@ -487,7 +487,7 @@ export const game = {
           floatText(scene, px, 180, `Base ${state.cleared} broken!`, { color: '#f7ecd5', size: 16, dur: 1200 });
         }
         if (state.victory && !prev.victory) {
-          sound('clear');
+          sound('victory');
           shake(root);
           burst(scene, 915, 190, { color: '#efba70', count: 18, spread: 74 });
         }

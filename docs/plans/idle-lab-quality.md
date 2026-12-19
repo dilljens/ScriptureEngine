@@ -171,3 +171,15 @@ patches. Host-only visual skin stays in `frontend/game-ui/game-ui.css`.
   damage trade-offs for newly spawned units, order note + pressed state; host
   bot/environment actions added. Value bot picks Vanguard early then Shieldwall;
   fixed-order sims: Shieldwall/Vanguard clear ~236–239s vs Swarm 245s.
+
+
+## Cadence & asset conventions (2026-12-19)
+
+- Added `docs/games/SPRITES.md` (SVG symbol sheet/animation conventions and
+  escalation thresholds), `docs/games/SFX.md` (WebAudio recipe bank + victory
+  cue + no-music-loop decision), `docs/games/PLAYTEST.md` (weekly/monthly
+  checklist) and `docs/plans/engine-decision-gate.md` (evaluated: stay vanilla).
+- Added `scripts/games-weekly.sh` / `npm run games:weekly` for the automated
+  weekly pass; real-iPhone and monthly review remain manual.
+- Upstream `idle-lab` added the `victory` SFX recipe and uses it when Stick
+  Swarm wins.

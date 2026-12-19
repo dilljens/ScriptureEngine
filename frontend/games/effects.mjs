@@ -100,6 +100,10 @@ const SOUNDS = {
   contract: (c) => {
     [392, 523, 659].forEach((f, i) => tone(c, f, f, 0.16, 'sine', 0.045, i * 0.08));
   },
+  victory: (c) => {
+    [523, 659, 784, 1047, 1319].forEach((f, i) => tone(c, f, f * 1.01, 0.18, 'triangle', 0.04, i * 0.09));
+    noise(c, 0.18, 0.02, 0.02);
+  },
 };
 
 export function sound(name) {

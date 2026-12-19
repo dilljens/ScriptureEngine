@@ -7,6 +7,7 @@
     "test:games": "node --test scripts/games/sim.test.mjs && npm run test --prefix frontend -- --project=chromium --project=mobile-chromium idle-lab.spec.ts idle-lab-a11y.spec.ts",
     "screenshots:games": "node scripts/screenshot-games.mjs",
     "test:webkitgtk": "python3 scripts/webkitgtk-smoke.py",
-    "test:webkitgtk:touch": "python3 scripts/webkitgtk-smoke.py --real-touch"
+    "test:webkitgtk:touch": "python3 scripts/webkitgtk-smoke.py --real-touch",
+    "games:weekly": "bash scripts/games-weekly.sh"
   }
 }

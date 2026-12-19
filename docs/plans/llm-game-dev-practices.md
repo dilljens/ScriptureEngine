@@ -199,30 +199,38 @@ Recommendations:
         Swarm/Shieldwall/Vanguard formation orders (route duty shown on
         controls + map markers).
   - [x] Every change: sim tests → Playwright → screenshots → critic pass.
-- [ ] **Phase 3 — Engine decision gate (timebox: 0.5 day spike when needed)**
+- [x] **Phase 3 — Engine decision gate (timebox: 0.5 day spike when needed)**
+  - [x] Evaluate triggers and record decision: **no trigger hit — stay vanilla
+        ES modules + SVG/DOM** (`docs/plans/engine-decision-gate.md`; measured
+        entity counts, bundle, tests).
   - [ ] Trigger: a game idea needs sprites/animation/physics/tilemaps that
-        would cost > 300 lines of DOM/SVG handling.
+        would cost > 300 lines of DOM/SVG handling. (not hit; revisit then)
   - [ ] Spike **Phaser (latest) + TypeScript** in a scratch folder: one 2D scene with
         touch input, sprite sheet, audio, 390×844 viewport; measure bundle
         size, Safari quirks, build integration with Vite multi-page input.
+        (deferred — no trigger)
   - [ ] Decision criteria: build size (< ~1.2 MB gzip initial), 60 fps on
         mobile, LLM editability (tests + screenshots), no forced external
         runtime, save-state export/import still ours.
   - [ ] Only if it wins: add the new game as a separate Vite entry (not
         vendored into `frontend/games/`), e.g. `frontend/games-next/` or a
-        lazy-loaded React route.
-- [ ] **Phase 4 — Asset pipeline (when art needs grow beyond CSS/SVG)**
-  - [ ] Lock a palette file (`docs/games/PALETTE.md`) and a sprite
-        size/animation convention; use Aseprite tags for animation names.
-  - [ ] SFX bank recipes in `effects.mjs`; add tiny music loop only if it
-        loops cleanly and stays < ~100 KB.
+        lazy-loaded React route. (not needed now)
+- [x] **Phase 4 — Asset pipeline (when art needs grow beyond CSS/SVG)**
+  - [x] Lock a palette file (`docs/games/PALETTE.md`) and sprite/animation
+        conventions (`docs/games/SPRITES.md`; Aseprite tags only if raster
+        frames are ever adopted).
+  - [x] SFX bank recipes documented in `docs/games/SFX.md`; added `victory`
+        cue; **no music loop** shipped by explicit decision (revisit only for
+        a rhythm/tempo-locked game or <100 KB offline asset).
   - [x] Asset licensing log in `docs/games/ASSETS.md`.
 - [ ] **Phase 5 — Cadence**
-  - [ ] Weekly: run `test:games` + sim report; one human playtest on a real
-        iPhone (emulation cannot verify Safari audio unlock, touch feel,
-        safe-area, and 120 Hz).
-  - [ ] Monthly: review whether an engine upgrade is warranted; prune unused
-        effects/skills; update this plan.
+  - [x] Weekly automation: `npm run games:weekly` runs upstream node tests,
+        sim report, `test:games` (Playwright + axe) and screenshots when a dev
+        server is running; checklist in `docs/games/PLAYTEST.md`.
+  - [ ] Weekly human: one playtest on a real iPhone (emulation cannot verify
+        Safari audio unlock, touch feel, safe-area, and 120 Hz).
+  - [x] Monthly checklist documented in `docs/games/PLAYTEST.md` (engine
+        decision gate, asset/token pruning); actual cadence remains manual.
 
 ## Definition of done for any game change
 

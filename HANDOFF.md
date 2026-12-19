@@ -371,3 +371,19 @@ app bug.
   checkboxes updated.
 - Verified: upstream node tests 52 pass; host `scripts/games/sim.test.mjs`
   9 pass; full game gates re-run after sync. Skill live copies unchanged.
+
+
+## Fourth follow-up: Phase 3/4/5 close-out (2026-12-19)
+
+- Engine gate evaluated in `docs/plans/engine-decision-gate.md`: no trigger hit,
+  stay vanilla ES modules + SVG/DOM; Phaser/TS spike deferred.
+- Phase 4: `docs/games/SPRITES.md`, `docs/games/SFX.md` (recipe bank + victory
+  cue + explicit no-music-loop decision), `PALETTE.md`/`ASSETS.md` current.
+- Phase 5: `docs/games/PLAYTEST.md` weekly/monthly checklist +
+  `scripts/games-weekly.sh` (`npm run games:weekly`); human iPhone playtest
+  remains manual.
+- Upstream `idle-lab` pushed `3659b325c4ab191656e6bc525c18e48cf2888e4a`
+  (victory SFX recipe); synced (`UPSTREAM_REVISION=3659b32`).
+- Host/scripts/docs committed and pushed; remaining real work: manual iPhone
+  playtest, monthly cadence, larger Hebrew Track B/C/D/E/G app roadmap,
+  production deploy.
