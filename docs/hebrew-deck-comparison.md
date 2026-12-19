@@ -42,10 +42,11 @@ the answer on a listening card is the test.
 2. **Verbs get diagrams, not photos.** This is intentional (a photo of
    “give” teaches nothing). Fluent Forever does the same with scenes.
    Check the caption matches the gloss sense, not just the root.
-3. **Audio is mixed source.** App lookup prefers verse-snippet audio
-   (e.g. 01_Genesis.mp3 slice), then stored lesson/letter clips. Other
-   decks use one human voice per headword. If the snippet is a different
-   person/tense, prefer the stored lesson clip and flag it.
+3. **Audio is mixed source.** The app now prefers the stored lesson/letter
+   clip (one consistent voice per headword), falls back to exact verse
+   word-timestamp/alignment slices, and never substring-matches an alignment.
+   Anki-imported human audio still ranks first when present. Remaining clips
+   can still differ in voice/tense; flag those in the review page.
 4. **Roots show family trees, patterns show minimal pairs.** No major deck
    does this built-in; it is closer to a grammar chart than a flashcard.
    Check the two forms really contrast the pattern.
@@ -57,5 +58,9 @@ the answer on a listening card is the test.
 - Diagram caption does not match the gloss on that card.
 - Attribution missing (all catalog images must keep it).
 
-Unreviewed catalog matches are not trusted. The audit counts file
-presence, not semantic fit.
+Unreviewed catalog matches are not trusted. A full contact-sheet review
+(2026-12-19, `docs/hebrew-media-audit.md`) found only 35 of 454 catalog files
+were safe literal matches; those 35 are allowlisted and the other 390 fail
+closed for learners while remaining visible in the review page. The audit
+script now counts `unverifiedCatalog` separately from `authored` and
+`reviewedCatalog`.

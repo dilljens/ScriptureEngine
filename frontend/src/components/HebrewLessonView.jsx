@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import CardQueue from './CardQueue'
 import CardRenderer from './CardRenderer'
 import HebrewQuiz, { submitHebrewProgress } from './HebrewQuiz'
+import HebrewCardVisual from './HebrewCardVisual'
 import { reportIdleAnswer } from './HebrewIdleBar'
 import { containsHebrew, stripMorphSeparators } from '../lib/hebrew-utils'
 import { stageAttempt } from '../lib/hebrew-practice-order'
@@ -346,7 +347,7 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
   const [audioPlaying, setAudioPlaying] = useState(null)
   const [practiceAnswers, setPracticeAnswers] = useState({})
   const [showQuiz, setShowQuiz] = useState(false)
-  const [wordImage, setWordImage] = useState(null) // {image_url, attribution}
+  const [audioNote, setAudioNote] = useState('')
   const audioRef = useRef(null)
   const answerAtRef = useRef({}) // card.id → answer-submitted time, for honest idle-bus responseMs
   // Practice flow: 'staged' (recognition → recall → production with pass gates)
@@ -377,25 +378,16 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
     return () => abort.abort()
   }, [nodeId])
 
-  // Fetch a word image for vocabulary lessons with a real Hebrew word.
-  // Letters, vowels, verbs and roots carry glyph keys or bare marks and have
-  // no catalog picture — requesting them only logs noisy 404s.
-  useEffect(() => {
-    if (!node || node.category !== 'word' || !node.hebrew || !/[\u0590-\u05FF]/.test(node.hebrew)) return
-    let cancelled = false
-    fetch(`/api/v1/hebrew/image/${encodeURIComponent(node.hebrew)}`)
-      .then(r => r.json())
-      .then(d => { if (!cancelled && d.ok) setWordImage(d.data) })
-      .catch(() => {})
-    return () => { cancelled = true }
-  }, [node])
-
   // Preserve the chosen stage order. Quick mode orders its own deck below.
   const practiceToCards = useCallback((items) => {
     // Only real Hebrew script may stand in as the card's headword — ASCII
     // catalog keys ('qal_pf') and bare English titles must never pose as
-    // Hebrew or be sent to audio lookups.
-    const rawHead = node?.hebrew || node?.title?.match(/\(([^)]+)\)/)?.[1] || ''
+    // Hebrew or be sent to audio lookups. Roots and phrases put their Hebrew
+    // in lesson.root / before the title em-dash.
+    const titleHead = (node?.title?.split('—')[0] || '').trim().replace(/^Root\s+/i, '')
+    const parenHead = node?.title?.match(/\(([^)]+)\)/)?.[1] || ''
+    const rawHead = [node?.hebrew, node?.lesson?.root, titleHead, parenHead]
+      .find(value => containsHebrew(value)) || ''
     const headWord = containsHebrew(rawHead) ? rawHead : ''
     return items.map(q => {
       const hebWord = headWord
@@ -475,21 +467,37 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
     return authoritativeCorrect
   }, [nodeId, practiceAnswers])
 
+  const playAudioUrl = useCallback(async (url, key) => {
+    if (!url) return
+    setAudioNote('')
+    if (audioRef.current) { audioRef.current.pause(); audioRef.current = null }
+    const audio = new Audio(url)
+    audioRef.current = audio
+    audio.onended = () => setAudioPlaying(null)
+    audio.onerror = () => { setAudioPlaying(null); setAudioNote('That clip could not be played.') }
+    try {
+      await audio.play()
+      setAudioPlaying(key)
+    } catch {
+      setAudioPlaying(null)
+      setAudioNote('That clip could not be played.')
+    }
+  }, [])
+
   const playAudio = useCallback(async (word) => {
     if (!word) return
     try {
       const r = await fetch(`/api/v1/hebrew/audio/${encodeURIComponent(word)}`)
       const d = await r.json()
       if (d.ok && d.data?.audio_url) {
-        if (audioRef.current) { audioRef.current.pause(); audioRef.current = null }
-        const audio = new Audio(d.data.audio_url)
-        audioRef.current = audio
-        audio.onended = () => setAudioPlaying(null)
-        audio.onerror = () => setAudioPlaying(null)
-        audio.play().then(() => setAudioPlaying(word)).catch(() => setAudioPlaying(null))
+        await playAudioUrl(d.data.audio_url, word)
+      } else {
+        setAudioNote('No recording found for this word yet.')
       }
-    } catch {}
-  }, [])
+    } catch {
+      setAudioNote('Audio lookup failed.')
+    }
+  }, [playAudioUrl])
 
   // Listen for play-hebrew-audio events from CardQueue
   useEffect(() => {
@@ -502,9 +510,11 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
   }, [playAudio])
 
   const cards = useMemo(() => practiceToCards([...practice].sort((a, b) => (a.difficulty || 0) - (b.difficulty || 0))), [practice, practiceToCards])
-  const titleHead = node?.title?.split('—')[0]?.trim() || ''
-  const hebrewWord = containsHebrew(node?.hebrew) ? node.hebrew
-    : containsHebrew(titleHead) ? titleHead : ''
+  const titleHead = (node?.title?.split('—')[0] || '').trim().replace(/^Root\s+/i, '')
+  const parenHead = node?.title?.match(/\(([^)]+)\)/)?.[1] || ''
+  const hebrewWord = [node?.hebrew, node?.lesson?.root, titleHead, parenHead]
+    .find(value => containsHebrew(value)) || ''
+  const nodeAudioUrl = node?.audio_url || null
   const explanation = node?.lesson?.explanation || ''
   // Micro-scaffolding stage map from the lesson payload (server-derived).
   const stages = useMemo(() => node?.kp_stages || [], [node])
@@ -593,11 +603,12 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
               <span>Start Quiz</span>
             </button>
           )}
-          {hebrewWord && (
-            <button onClick={() => playAudio(hebrewWord)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-xs font-medium hover:bg-amber-200 dark:hover:bg-amber-900/50 cursor-pointer transition-colors">
-              <span>{audioPlaying === hebrewWord ? '🔊' : '🔈'}</span>
-              <span>{audioPlaying === hebrewWord ? 'Playing...' : 'Play'}</span>
+          {(nodeAudioUrl || hebrewWord) && (
+            <button onClick={() => nodeAudioUrl ? playAudioUrl(nodeAudioUrl, 'node') : playAudio(hebrewWord)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-xs font-medium hover:bg-amber-200 dark:hover:bg-amber-900/50 cursor-pointer transition-colors"
+              title={nodeAudioUrl ? 'Play this lesson’s Hebrew recording' : 'Play pronunciation'}>
+              <span>{audioPlaying === 'node' || audioPlaying === hebrewWord ? '🔊' : '🔈'}</span>
+              <span>{audioPlaying === 'node' || audioPlaying === hebrewWord ? 'Playing...' : 'Play'}</span>
             </button>
           )}
         </div>
@@ -621,22 +632,41 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
         {node.description && <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">{node.description}</p>}
       </div>
 
-      {/* Word image — concrete nouns get a picture (cow → 🐄), with attribution */}
-      {wordImage?.image_url && (
-        <div className="mb-6">
-          <div className="relative w-full overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900/50">
-            <img
-              src={wordImage.image_url}
-              alt={node.hebrew || node.title}
-              className="w-full h-48 sm:h-56 object-cover"
-              loading="lazy"
-              onError={(e) => { e.target.style.display = 'none' }}
-            />
+      {audioNote && (
+        <p role="status" className="mb-3 text-xs text-amber-700 dark:text-amber-300">{audioNote}</p>
+      )}
+
+      {/* Lesson visual — authored scene / comparison / root family, or a
+          reviewed catalog picture for concrete vocabulary. Never a hint on
+          a quiz front: this is the explanation page, before practice. */}
+      <HebrewCardVisual
+        word={node.hebrew}
+        gloss={node.gloss || node.lesson?.gloss}
+        nodeId={nodeId}
+        root={node.category === 'root' ? node.lesson?.root : undefined}
+        derivedWords={node.lesson?.derived_words}
+        allowLookup={node.category === 'word'}
+      />
+
+      {/* Hear the lesson's Hebrew examples (for grammar/reading lessons whose
+          headword has no stored clip). */}
+      {node.audio_examples?.length > 0 && (
+        <section className="mb-6" aria-label="Hebrew audio examples">
+          <div className="flex items-center gap-2 mb-2">
+            <span className="text-sm" aria-hidden="true">🔊</span>
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">Hear examples</span>
           </div>
-          {wordImage.attribution && (
-            <p className="text-[9px] text-neutral-400 dark:text-neutral-500 mt-1" dir="ltr">{wordImage.attribution}</p>
-          )}
-        </div>
+          <div className="flex flex-wrap gap-2">
+            {node.audio_examples.map((example, i) => (
+              <button key={`${i}-${example.hebrew}`} onClick={() => playAudioUrl(example.audio_url, example.hebrew)}
+                className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 cursor-pointer transition-colors"
+                title={`Play ${example.hebrew}`}>
+                <span lang="he" dir="rtl" className="font-hebrew-biblical text-lg">{example.hebrew}</span>
+                <span aria-hidden="true">{audioPlaying === example.hebrew ? '🔊' : '🔈'}</span>
+              </button>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Prerequisites — quick cross-links */}
@@ -712,6 +742,38 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
         </div>
       )}
 
+      {/* Reading/lesson verse examples with Hebrew text + optional audio */}
+      {node?.lesson?.verse_examples?.length > 0 && (
+        <div className="mb-6">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 mb-2 block">Verse Examples</span>
+          <div className="space-y-2">
+            {node.lesson.verse_examples.map((ex, i) => (
+              <div key={i} className="p-3 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800/60">
+                <div className="flex items-start justify-between gap-2">
+                  <bdi lang="he" dir="rtl" className="font-hebrew-biblical text-xl leading-relaxed text-neutral-800 dark:text-neutral-200">
+                    {ex.hebrew || ''}
+                  </bdi>
+                  {ex.audio_url && (
+                    <button onClick={() => playAudioUrl(ex.audio_url, `verse:${i}`)}
+                      className="shrink-0 px-2 py-1 rounded-lg bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-xs cursor-pointer"
+                      title={`Play ${ex.verse_ref || 'verse audio'}`} aria-label={`Play example ${i + 1}`}>
+                      {audioPlaying === `verse:${i}` ? '🔊' : '🔈'}
+                    </button>
+                  )}
+                </div>
+                {ex.note && <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 leading-relaxed">{ex.note}</p>}
+                {ex.verse_ref && (
+                  <button onClick={() => onNavigate?.(ex.verse_ref)}
+                    className="mt-1 text-[10px] font-mono text-green-700 dark:text-green-300 hover:underline cursor-pointer">
+                    {formatRef(...(ex.verse_ref.split('.') || []))}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Verse attestations — real scripture examples */}
       {node?.verse_attestations?.length > 0 && (
         <div className="mb-6 p-4 rounded-xl bg-green-50 dark:bg-green-900/10 border border-green-200 dark:border-green-800">
@@ -757,6 +819,14 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
                         {att.attestation_type.replace(/_/g, ' ')}
                       </span>
                     )}
+                    {att.audio_url && (
+                      <button onClick={() => playAudioUrl(att.audio_url, `att:${i}`)}
+                        className="ml-auto px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-[10px] cursor-pointer"
+                        aria-label={`Play ${att.verse_id || 'verse'} audio`}
+                        title="Play verse audio">
+                        {audioPlaying === `att:${i}` ? '🔊' : '🔈'}
+                      </button>
+                    )}
                   </div>
                   {highlightedHebrew && (
                     <div className="mb-1 text-right" dir="rtl">
@@ -767,6 +837,11 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
                             : <span key={pi}>{p.t}</span>
                         )}
                       </span>
+                    </div>
+                  )}
+                  {!highlightedHebrew && hebText && (
+                    <div className="mb-1 text-right" dir="rtl">
+                      <span lang="he" className="text-lg leading-relaxed font-hebrew-biblical">{hebText}</span>
                     </div>
                   )}
                   {att.text && (

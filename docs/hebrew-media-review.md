@@ -27,8 +27,12 @@ API, without credentials. Stop it with Ctrl+C if you launched it in a terminal.
   comparison shows multiple forms, choose the one to check. A missing clip or
   playback failure is shown instead of synthesized on demand.
 - **Picture or diagram** uses the same authored illustration or local image
-  lookup as the answer side of a flashcard. It reports unavailable or broken
-  media; it doesn't contact external image sites.
+  lookup as the answer side of a flashcard, and also shows the raw catalog
+  candidate separately. Learner surfaces only show catalog photos that pass
+  the sense-aware allowlist (`isReviewedCatalogImage` in
+  `frontend/src/lib/hebrew-card-media.js`); unreviewed candidates are visible
+  here for review but fail closed for students. It reports unavailable or
+  broken media; it doesn't contact external image sites.
 - Mark each medium **Pass**, **Needs fix**, or **Not applicable**. Notes,
   verdicts, and the last selected lesson are saved in this browser, not synced.
   Use **Needs fix** to revisit flagged lessons and **Export review notes** to
@@ -51,5 +55,8 @@ HTTPS URL it prints from a device on the same tailnet. Disable this route with
 notes on the localhost URL do not automatically appear on the Tailscale URL.
 
 Checks: `npm run test:audit:hebrew --prefix frontend` tests browsing, persistence,
-export, and the read-only boundary. `node scripts/audit-hebrew-card-media.mjs
---missing` reports local catalog/illustration coverage without a browser.
+export, and the read-only boundary. `node scripts/audit-hebrew-card-media.mjs`
+reports authored/reviewed-catalog/unverified-catalog/missing coverage without a
+browser; add `--missing` or `--unverified` for the review lists. See
+`docs/hebrew-media-audit.md` for the 2026-12-19 audit findings and audio
+example generation command.

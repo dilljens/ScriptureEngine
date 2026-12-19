@@ -3420,6 +3420,238 @@ def _match_anki_image(word_clean: str) -> str:
     return ""
 
 
+def _lesson_headwords(content, title=""):
+    """Real Hebrew headwords a lesson teaches, for audio lookup."""
+    words = []
+    if isinstance(content, dict):
+        for key in ("hebrew", "glyph", "root"):
+            value = content.get(key)
+            if isinstance(value, str) and _is_hebrew_script(value):
+                words.append(unicodedata.normalize("NFC", value.strip()))
+        for key in ("verse_example",):
+            value = content.get(key)
+            if isinstance(value, str) and _is_hebrew_script(value):
+                words.append(unicodedata.normalize("NFC", value.strip()))
+    if isinstance(title, str):
+        if "—" in title:
+            head = re.sub(r"^Root\s+", "", title.split("—", 1)[0].strip(), flags=re.IGNORECASE)
+            if _is_hebrew_script(head):
+                words.append(unicodedata.normalize("NFC", head))
+        for part in reversed(re.findall(r"\(([^)]+)\)", title)):
+            if _is_hebrew_script(part):
+                words.append(unicodedata.normalize("NFC", part.strip()))
+    return list(dict.fromkeys(w for w in words if w))
+
+
+_AUDIO_INDEX_CACHE = {"key": None, "exact": {}, "folded": {}}
+
+
+def _hebrew_audio_fold(value):
+    """Strip niqqud/cantillation, maqaf and final-letter differences."""
+    text = re.sub(r"[\u0591-\u05C7]", "", unicodedata.normalize("NFC", str(value or "")))
+    text = text.replace("/", "").replace("־", "").replace("-", "").strip()
+    return (text.replace("ך", "כ").replace("ם", "מ").replace("ן", "נ")
+                .replace("ף", "פ").replace("ץ", "צ"))
+
+
+def _audio_headword_index():
+    """Cached headword -> lesson nodes map (rebuilt when memorize.db changes)."""
+    try:
+        stamp = (str(MEM_DB), MEM_DB.stat().st_mtime_ns)
+    except OSError:
+        return {"exact": {}, "folded": {}}
+    if _AUDIO_INDEX_CACHE["key"] == stamp:
+        return _AUDIO_INDEX_CACHE
+    exact, folded = {}, {}
+    try:
+        conn = sqlite3.connect(str(MEM_DB))
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute("""
+            SELECT n.id, n.title, n.category, l.content_json
+            FROM hebrew_nodes n JOIN hebrew_lessons l ON l.node_id = n.id
+            ORDER BY n.category, n.id
+        """).fetchall()
+        conn.close()
+    except sqlite3.Error:
+        rows = []
+    for row in rows:
+        try:
+            content = json.loads(row["content_json"]) if row["content_json"] else {}
+        except (TypeError, json.JSONDecodeError):
+            content = {}
+        for head in _lesson_headwords(content, row["title"]):
+            entry = {"id": row["id"], "category": row["category"]}
+            exact.setdefault(head, []).append(entry)
+            folded.setdefault(_hebrew_audio_fold(head), []).append(entry)
+    _AUDIO_INDEX_CACHE.update({"key": stamp, "exact": exact, "folded": folded})
+    return _AUDIO_INDEX_CACHE
+
+
+def _stored_audio_for_word(word_clean):
+    """Resolve a pre-generated lesson/letter clip for a Hebrew headword."""
+    key = unicodedata.normalize("NFC", (word_clean or "").strip())
+    if not key:
+        return None
+    index = _audio_headword_index()
+    candidates = index["exact"].get(key) or []
+    folded = _hebrew_audio_fold(key)
+    if (len(folded) == 1
+            and not any(c["category"] in ("consonant", "vowel") for c in candidates)):
+        # A bare consonant glyph (ב) is the letter sound even when the stored
+        # glyph carries dagesh (בּ) and an unrelated prefix lesson shares the
+        # bare form. Exact pointed glyphs (בּ, שׁ, שׂ) still win above.
+        letter_candidates = [c for c in index["folded"].get(folded, [])
+                             if c["category"] in ("consonant", "vowel")]
+        if letter_candidates:
+            candidates = letter_candidates[:1]
+    if not candidates:
+        folded_candidates = index["folded"].get(folded) or []
+        # Unpointed homographs (שער gate / hair, שנים years / two) must not
+        # borrow each other's clip; accept the folded route only when unique.
+        unique = {(c["id"], c["category"]) for c in folded_candidates}
+        if len(unique) == 1:
+            candidates = folded_candidates[:1]
+    for entry in candidates:
+        words_file = BASE_DIR / "data" / "audio" / "words" / f"{entry['id']}.wav"
+        letters_file = BASE_DIR / "data" / "audio" / "letters" / f"{entry['id']}.wav"
+        if entry["category"] in ("consonant", "vowel") and letters_file.exists():
+            return {"audio_url": f"/api/v1/audio/letter/{urllib.parse.quote(entry['id'])}",
+                    "source": "letters", "word": word_clean, "start": 0, "end": 0}
+        if words_file.exists():
+            return {"audio_url": f"/api/v1/audio/word/{urllib.parse.quote(entry['id'])}",
+                    "source": "words", "word": word_clean, "start": 0, "end": 0}
+    return None
+
+
+def _direct_audio_for_word(word_clean):
+    """Generated file named exactly by the pointed Hebrew word/phrase."""
+    if not word_clean or any(ch in word_clean for ch in "/\\"):
+        return None
+    for folder, route_kind, source in (("letters", "letter", "letters"), ("words", "word", "words")):
+        direct = BASE_DIR / "data" / "audio" / folder / f"{word_clean}.wav"
+        if direct.exists():
+            return {"audio_url": f"/api/v1/audio/{route_kind}/{urllib.parse.quote(word_clean)}",
+                    "word": word_clean, "source": source, "start": 0, "end": 0}
+    return None
+
+
+def _verse_audio_url(verse_id):
+    """Expose a built-in verse recording only when the local file exists."""
+    vid = (verse_id or "").strip()
+    if not vid:
+        return None
+    for suffix in ("", "_shmuelof", "_cloned"):
+        if (BASE_DIR / "data" / "audio" / "verses" / f"{vid}{suffix}.wav").exists():
+            return f"/api/v1/audio/play/{vid}"
+    return None
+
+
+def _verse_audio_match(word_clean):
+    """Exact normalized word match in verse word-timestamp tables."""
+    target = _hebrew_audio_fold(word_clean)
+    if not target:
+        return None
+    try:
+        conn = get_db()
+        rows = conn.execute(
+            "SELECT verse_id, word_timestamps, source_file FROM audio_timestamps WHERE word_timestamps LIKE ? LIMIT 20",
+            (f"%{word_clean}%",)).fetchall()
+        conn.close()
+    except Exception:
+        return None
+    for row in rows:
+        try:
+            words = json.loads(row["word_timestamps"] or "[]")
+        except (TypeError, json.JSONDecodeError):
+            continue
+        for wt in words:
+            if _hebrew_audio_fold(wt.get("word", "")) != target:
+                continue
+            return {"audio_url": f"/api/v1/audio/play-raw/{urllib.parse.quote(row['source_file'])}?start={wt['start']}&end={wt['end']}",
+                    "word": word_clean, "source": row["source_file"], "start": wt["start"], "end": wt["end"]}
+    return None
+
+
+_ALIGNMENT_AUDIO_CACHE = {"key": None, "entries": []}
+
+
+def _alignment_audio_match(word_clean):
+    """Exact normalized match in chapter alignment files (not substring)."""
+    align_dir = BASE_DIR / "data" / "audio" / "alignments"
+    if not align_dir.exists():
+        return None
+    target = _hebrew_audio_fold(word_clean)
+    if not target:
+        return None
+    try:
+        names = sorted(align_dir.glob("*.json"))
+        key = (str(align_dir), tuple((f.name, f.stat().st_mtime_ns) for f in names))
+    except OSError:
+        return None
+    if _ALIGNMENT_AUDIO_CACHE["key"] != key:
+        entries = []
+        for af in names:
+            try:
+                data = json.loads(af.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if isinstance(data, list):
+                words = data
+                ref = af.name
+            elif isinstance(data, dict):
+                words = data.get("words") or []
+                ref = data.get("ref") or af.name
+            else:
+                continue
+            parts = str(ref).split(".")
+            source_file = f"{parts[0]}_{parts[1]}.wav" if len(parts) >= 2 else "gen_1.wav"
+            if not (BASE_DIR / "data" / "audio" / "raw" / source_file).exists():
+                source_file = "gen_1.wav"
+            if not (BASE_DIR / "data" / "audio" / "raw" / source_file).exists():
+                continue
+            for wt in words:
+                if not isinstance(wt, dict) or "word" not in wt:
+                    continue
+                entries.append((_hebrew_audio_fold(wt.get("word", "")), wt, source_file))
+        _ALIGNMENT_AUDIO_CACHE.update({"key": key, "entries": entries})
+    for folded, wt, source_file in _ALIGNMENT_AUDIO_CACHE["entries"]:
+        if folded == target:
+            return {"audio_url": f"/api/v1/audio/play-raw/{urllib.parse.quote(source_file)}?start={wt['start']}&end={wt['end']}",
+                    "word": word_clean, "source": source_file, "start": wt["start"], "end": wt["end"]}
+    return None
+
+
+def _lesson_audio_examples(content, limit=4, min_len=2):
+    """Resolvable Hebrew examples from a lesson's explanation/exercises."""
+    if not isinstance(content, dict):
+        return []
+    texts = [str(content.get("explanation") or ""), str(content.get("hebrew") or "")]
+    texts.extend(str(k) for k in (content.get("key_points") or []))
+    for example in content.get("worked_examples") or []:
+        if isinstance(example, dict):
+            texts.append(str(example.get("question") or ""))
+            texts.extend(str(step) for step in (example.get("steps") or []))
+            texts.append(str(example.get("answer") or ""))
+    for item in content.get("verse_examples") or []:
+        if isinstance(item, dict):
+            texts.append(str(item.get("hebrew") or ""))
+    blob = "\n".join(texts)
+    tokens = re.findall(r"[\u0590-\u05FF]+(?:[\u05BE\u05F3\u05F4][\u0590-\u05FF]+)*", blob)
+    examples, seen = [], set()
+    for token in tokens:
+        token = unicodedata.normalize("NFC", token.strip())
+        if len(_hebrew_audio_fold(token)) < min_len or token in seen:
+            continue
+        seen.add(token)
+        audio = _stored_audio_for_word(token) or _direct_audio_for_word(token)
+        if not audio:
+            continue
+        examples.append({"hebrew": token, "audio_url": audio["audio_url"], "source": audio["source"]})
+        if len(examples) >= limit:
+            break
+    return examples
+
+
 @router.get("/api/v1/hebrew/audio/{word:path}")
 def get_hebrew_audio(word: str):
     word_clean = word.strip()
@@ -3433,85 +3665,24 @@ def get_hebrew_audio(word: str):
             "word": word_clean, "source": "anki",
             "start": 0, "end": 0,
         }}
-    conn = get_db()
-    rows = conn.execute(
-        "SELECT verse_id, word_timestamps, source_file FROM audio_timestamps WHERE word_timestamps LIKE ? LIMIT 10",
-        (f'%{word_clean}%',)).fetchall()
-    conn.close()
-    for r in rows:
-        try:
-            wts = json.loads(r['word_timestamps'])
-            for wt in wts:
-                wt_word = wt.get('word', '')
-                def norm(w):
-                    w = w.strip().replace('/','')
-                    w = re.sub(r'[\u0591-\u05AF]','',w)
-                    return w.replace('ך','כ').replace('ם','מ').replace('ן','נ').replace('ף','פ').replace('ץ','צ')
-                if norm(wt_word) == norm(word_clean):
-                    return {"ok": True, "data": {
-                        "audio_url": f"/api/v1/audio/play-raw/{r['source_file']}?start={wt['start']}&end={wt['end']}",
-                        "word": word_clean, "source": r['source_file'],
-                        "start": wt['start'], "end": wt['end'],
-                    }}
-        except Exception:
-            continue
-    align_dir = BASE_DIR / "data" / "audio" / "alignments"
-    if align_dir.exists():
-        for af in sorted(align_dir.glob("*.json")):
-            try:
-                with open(af) as f:
-                    data = json.load(f)
-                for wt in data.get('words', []):
-                    ww = wt.get('word','') if isinstance(wt, dict) else ''
-                    if word_clean in ww or ww in word_clean:
-                        return {"ok": True, "data": {
-                            "audio_url": f"/api/v1/audio/play-raw/gen_1.wav?start={wt['start']}&end={wt['end']}",
-                            "word": word_clean, "source": "gen_1.wav",
-                            "start": wt['start'], "end": wt['end'],
-                        }}
-            except Exception:
-                continue
-    # Fallback: check pre-generated letter audio files
-    letter_path = BASE_DIR / "data" / "audio" / "letters" / f"{word_clean}.wav"
-    if letter_path.exists():
-        return {"ok": True, "data": {
-            "audio_url": f"/api/v1/audio/letter/{word_clean}",
-            "word": word_clean,
-            "source": "letters",
-            "start": 0, "end": 0,
-        }}
-    # Fallback: pre-generated word audio files (kokoro TTS, data/audio/words/)
-    # — node_id filenames, so match against hebrew_nodes + lesson hebrew
-    word_path = BASE_DIR / "data" / "audio" / "words" / f"{word_clean}.wav"
-    if word_path.exists():
-        return {"ok": True, "data": {
-            "audio_url": f"/api/v1/audio/word/{urllib.parse.quote(word_clean)}",
-            "word": word_clean,
-            "source": "words",
-            "start": 0, "end": 0,
-        }}
-    # Node-id based: e.g. audio requested for 'אל' but the file is vocab_אל_2.wav
-    try:
-        conn2 = sqlite3.connect(str(MEM_DB))
-        conn2.row_factory = sqlite3.Row
-        rows2 = conn2.execute("""
-            SELECT n.id FROM hebrew_nodes n
-            JOIN hebrew_lessons l ON l.node_id=n.id
-            WHERE l.content_json LIKE ?
-        """, (f'%"{word_clean}"%',)).fetchall()
-        conn2.close()
-        for r2 in rows2:
-            wav = BASE_DIR / "data" / "audio" / "words" / f"{r2['id']}.wav"
-            if wav.exists():
-                return {"ok": True, "data": {
-                    "audio_url": f"/api/v1/audio/word/{r2['id']}",
-                    "word": word_clean,
-                    "source": "words",
-                    "start": 0, "end": 0,
-                }}
-    except Exception:
-        log.warning("silent_exception", exc_info=True)
-        pass
+    # Tier 1: pre-generated word/phrase/root/letter lesson clip. This comes
+    # before verse fragments so every lesson hears one consistent voice and
+    # letters get their own recording instead of a random verse slice.
+    stored = _stored_audio_for_word(word_clean)
+    if stored:
+        return {"ok": True, "data": stored}
+    # Tier 1b: exact filename in the generated word/letter folders.
+    direct = _direct_audio_for_word(word_clean)
+    if direct:
+        return {"ok": True, "data": direct}
+    # Tier 2: exact verse word timestamp slice.
+    verse_match = _verse_audio_match(word_clean)
+    if verse_match:
+        return {"ok": True, "data": verse_match}
+    # Tier 3: exact normalized match in chapter alignment files.
+    alignment_match = _alignment_audio_match(word_clean)
+    if alignment_match:
+        return {"ok": True, "data": alignment_match}
     raise HTTPException(404, f"No audio found for: {word_clean}")
 
 
@@ -6943,13 +7114,17 @@ def get_hebrew_lesson(node_id: str):
         for a in att_rows:
             vid = a['verse_id']
             txt = scr_conn.execute("SELECT text_english, text_hebrew FROM verses WHERE id=?", (vid,)).fetchone()
-            att_list.append({
+            att_entry = {
                 "verse_id": vid,
                 "explanation": a['explanation'] or '',
                 "attestation_type": a['attestation_type'] or '',
                 "text": txt[0][:200] if txt and txt[0] else '',
                 "text_hebrew": txt[1] if txt and txt[1] else '',
-            })
+            }
+            att_audio = _verse_audio_url(vid)
+            if att_audio:
+                att_entry["audio_url"] = att_audio
+            att_list.append(att_entry)
         scr_conn.close()
     except Exception:
         att_list = []
@@ -6960,18 +7135,33 @@ def get_hebrew_lesson(node_id: str):
     if lesson:
         try:
             c = lesson['content_json']
-            result["lesson"] = json.loads(c) if c.startswith("{") else c
+            parsed = json.loads(c) if c.startswith("{") else c
         except (json.JSONDecodeError, ValueError):
-            result["lesson"] = lesson['content_json']
+            parsed = lesson['content_json']
+        result["lesson"] = parsed
     # Surface the Hebrew stimulus + gloss at top level (mirrors /curriculum) so
     # the lesson view can look up word audio/images without parsing content_json
-    _l = result.get("lesson") or {}
+    _l = result.get("lesson") if isinstance(result.get("lesson"), dict) else {}
     result["hebrew"] = _hebrew_headword(_l.get("hebrew") or _l.get("glyph") or "")
     result["gloss"] = _l.get("gloss") or ""
     result["transliteration"] = _l.get("transliteration") or ""
     # Track A: visual speaking guide surfaces top-level like transliteration
     result["pronunciation_respelling"] = _l.get("pronunciation_respelling") or ""
     result["mouth_hint"] = _l.get("mouth_hint") or ""
+    # Stored lesson recording (same clip the lesson audio pipeline generated).
+    node_clip = BASE_DIR / "data" / "audio" / "words" / f"{node_id}.wav"
+    result["audio_url"] = (f"/api/v1/audio/word/{urllib.parse.quote(node_id)}"
+                           if node_clip.exists() else None)
+    # Audio examples for rule/reading lessons whose headword has no clip.
+    result["audio_examples"] = (_lesson_audio_examples(_l, min_len=1 if node["category"] == "primer" else 2)
+        if node["category"] in ("grammar", "verb", "noun", "syntax", "syllable", "reading", "primer")
+        else [])
+    if isinstance(result.get("lesson"), dict):
+        for example in result["lesson"].get("verse_examples") or []:
+            if isinstance(example, dict):
+                example_audio = _verse_audio_url(example.get("verse_ref"))
+                if example_audio:
+                    example["audio_url"] = example_audio
     practice_items = [
         {key: value for key, value in dict(p).items() if key != "correct_answer"}
         for p in practices

@@ -30,6 +30,9 @@ Usage:
     python3 scripts/generate_word_audio.py --apply
     python3 scripts/generate_word_audio.py --apply --limit 50
     python3 scripts/generate_word_audio.py --apply --words-file data/top_hebrew.json
+    # Grammar/reading example forms (tracked list; files named by pointed text)
+    python3 scripts/generate_word_audio.py --apply \
+        --words-file scripts/hebrew-lesson-audio-examples.json
 """
 
 import argparse

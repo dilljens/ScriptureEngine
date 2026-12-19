@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import CardRenderer from '../components/CardRenderer'
 import HebrewCardVisual from '../components/HebrewCardVisual'
-import { getHebrewVisual, imageHeadword, fetchHebrewCardImage, toAnkiCards } from '../lib/hebrew-card-media'
+import { getHebrewVisual, imageHeadword, fetchHebrewCardImage, isReviewedCatalogImage, toAnkiCards } from '../lib/hebrew-card-media'
 import { containsHebrew, displayHebrew } from '../lib/hebrew-utils'
 import { drillsToCards, hebrewToCards } from '../lib/card-factory'
 
@@ -54,6 +54,38 @@ describe('Hebrew flashcard media', () => {
     expect(getHebrewVisual({ root: 'כתב', derivedWords: [null, {}, form] })).toEqual({ kind: 'root', root: 'כתב', forms: [form] })
     expect(getHebrewVisual({ nodeId: 'hiphil' })).toMatchObject({ kind: 'comparison' })
     expect(getHebrewVisual({ nodeId: 'unknown' })).toBeNull()
+  })
+
+  it('covers rule topics, syllables, and common semantic fields with authored visuals', () => {
+    for (const nodeId of ['begadkefat', 'dagesh_types', 'independent_prepositions', 'adjective_agreement',
+      'construct_chain', 'interrogatives', 'nominal_clauses', 'prepositions_with_suffixes',
+      'pronominal_suffixes_nouns', 'commands_jussive', 'infinitive_absolute', 'infinitive_construct',
+      'numeral_agreement', 'object_suffixes_verbs', 'cognate_accusative', 'emphatic_structures',
+      'vav_consecutive', 'weqatal_discourse', 'word_order', 'syllable_basics', 'syllable_open',
+      'syllable_closed', 'syllable_division', 'syllable_stress', 'noun_gender']) {
+      expect(getHebrewVisual({ nodeId })).toMatchObject({ kind: 'comparison' })
+    }
+    expect(getHebrewVisual({ nodeId: 'direct_object' })).toMatchObject({ kind: 'scene', scene: 'object' })
+    expect(getHebrewVisual({ nodeId: 'primer_sound_system' })).toMatchObject({ kind: 'comparison' })
+    expect(getHebrewVisual({ word: 'אָב', gloss: 'father' })).toMatchObject({ kind: 'scene', scene: 'family' })
+    expect(getHebrewVisual({ word: 'יָד', gloss: 'hand / power' })).toMatchObject({ kind: 'scene', scene: 'hand' })
+    expect(getHebrewVisual({ word: 'עִיר', gloss: 'city' })).toMatchObject({ kind: 'scene', scene: 'city' })
+    expect(getHebrewVisual({ word: 'שְׁנַיִם', gloss: 'two' })).toMatchObject({ kind: 'scene', scene: 'number:2' })
+  })
+
+  it('only trusts catalog pictures reviewed against the card sense', () => {
+    expect(isReviewedCatalogImage('אֵשׁ', 'fire')).toBe(true)
+    expect(isReviewedCatalogImage('שַׁעַר', 'gate / door')).toBe(true)
+    expect(isReviewedCatalogImage('שֵׂעָר', 'hair')).toBe(false) // homograph must not borrow the gate photo
+    expect(isReviewedCatalogImage('אַבְרָהָם', 'Abraham')).toBe(false)
+    expect(isReviewedCatalogImage('בָּנָה', 'to build')).toBe(false)
+    expect(isReviewedCatalogImage('', 'fire')).toBe(false)
+  })
+
+  it('adds pronunciation controls to authored comparison forms', () => {
+    const html = renderToStaticMarkup(createElement(HebrewCardVisual, { nodeId: 'hiphil', allowLookup: false }))
+    expect(html).toContain('aria-label="Play יָצָא"')
+    expect(html).toContain('aria-label="Play הוֹצִיא"')
   })
 
   it('renders no picture, and never crashes, on unsupported cards', () => {

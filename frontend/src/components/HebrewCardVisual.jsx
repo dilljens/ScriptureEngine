@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { findHebrewCardImage, getHebrewVisual } from '../lib/hebrew-card-media'
+import { findHebrewCardImage, getHebrewVisual, isReviewedCatalogImage } from '../lib/hebrew-card-media'
 
 const panel = 'my-3 overflow-hidden rounded-lg border border-teal-200 bg-teal-50 text-neutral-800 dark:border-teal-900 dark:bg-teal-950/50 dark:text-neutral-200'
 const captionStyle = 'border-t border-teal-200 px-3 py-2 text-center text-xs leading-relaxed dark:border-teal-900'
@@ -23,6 +23,42 @@ const item = (x, y) => <rect x={x - 8} y={y - 8} width="16" height="16" rx="3" c
 const speech = <path d="M79 29 H112 Q119 29 119 36 V48 Q119 55 112 55 H96 L81 65 V55 H79 Q72 55 72 48 V36 Q72 29 79 29 Z M82 42 H109" className="fill-white dark:fill-teal-950" />
 const door = <path d="M124 96 V31 H161 V96 M159 34 L142 44 V94 L159 96 M150 67 H151" />
 const writing = <g><path d="M47 31 H121 L112 92 H38 Z M53 46 H101 M50 58 H88 M47 70 H74" className="fill-white dark:fill-teal-950" /><path d="M96 75 L132 39 140 47 104 83 92 87 Z" className="fill-amber-200" /></g>
+
+// Small, lazy pronunciation control for a comparison form. It resolves the
+// same /hebrew/audio endpoint as the lesson player and stays quiet if the
+// generated clip is absent on this machine.
+function SpeakButton({ word }) {
+  const [state, setState] = useState('idle')
+  const play = async (event) => {
+    event.stopPropagation()
+    if (state === 'loading') return
+    setState('loading')
+    try {
+      const response = await fetch(`/api/v1/hebrew/audio/${encodeURIComponent(word)}`)
+      const payload = await response.json()
+      if (!audioOk(response, payload)) { setState('missing'); return }
+      const audio = new Audio(payload.data.audio_url)
+      audio.onended = () => setState('idle')
+      audio.onerror = () => setState('missing')
+      await audio.play()
+      setState('playing')
+    } catch {
+      setState('missing')
+    }
+  }
+  if (state === 'missing') {
+    return <span role="status" title={`No recording available for ${word}`} aria-label={`No recording available for ${word}`} className="text-xs opacity-50">🔇</span>
+  }
+  return <button type="button" onClick={play}
+    aria-label={`Play ${word}`} title={`Hear ${word}`}
+    className="ml-1 inline-flex align-middle rounded p-0.5 text-sm leading-none hover:bg-teal-100 dark:hover:bg-teal-900/40 cursor-pointer">
+    {state === 'loading' || state === 'playing' ? '🔊' : '🔈'}
+  </button>
+}
+
+function audioOk(response, payload) {
+  return response.ok && payload?.ok && payload?.data?.audio_url
+}
 
 function Scene({ scene }) {
   let body
@@ -92,7 +128,32 @@ function Scene({ scene }) {
       {scene === 'who' ? <Person x={143} muted /> : scene === 'what' ? item(143, 61)
         : <><Arrow x={101} y={62} toX={129} toY={62} />{item(145, 62)}</>}
     </>; break
-    default: return null
+    case 'family': body = <><Person x={48} /><Person x={148} /><Person x={98} y={87} /><path d="M70 93 H126" opacity=".4" /></>; break
+    case 'person': body = <><Person x={98} /><path d="M70 100 H126" opacity=".4" /></>; break
+    case 'group': body = <><Person x={42} /><Person x={98} /><Person x={154} /><path d="M28 100 H168" opacity=".4" /></>; break
+    case 'house': body = <><path d="M43 57 L98 26 153 57 V100 H43 Z M84 100 V71 H112 V100 M59 67 H73 V81 H59 Z" /><path d="M98 26 V15" /></>; break
+    case 'city': body = <><path d="M28 100 V68 H55 V100 M55 100 V50 H82 V100 M82 100 V79 H108 V100 M108 100 V42 H136 V100 M136 100 V62 H168 V100 M20 100 H176" /><path d="M118 54 H126 M118 65 H126 M120 82 V91 M67 62 V70" /></>; break
+    case 'road': body = <><path d="M63 110 C72 82 78 66 93 49 C111 29 142 22 178 24" strokeDasharray="7 7" /><Arrow x={105} y={56} toX={148} toY={33} /></>; break
+    case 'hand': body = <><path d="M66 98 V62 Q66 55 72 55 Q78 55 78 62 V47 Q78 40 84 40 Q90 40 90 47 V57 M90 57 V42 Q90 35 96 35 Q102 35 102 42 V58 M102 58 V46 Q102 39 108 39 Q114 39 114 46 V76 L120 67 Q125 60 130 64 Q134 68 129 76 L114 96 Q110 101 101 101 H78 Q66 99 66 98 Z" /></>; break
+    case 'eye': body = <><path d="M49 62 Q98 27 147 62 Q98 97 49 62 Z" /><circle cx="98" cy="62" r="14" /><circle cx="98" cy="62" r="4" className="fill-amber-200" /></>; break
+    case 'ear': body = <><path d="M77 43 Q109 26 127 53 Q140 78 111 89 Q98 96 95 106 M85 52 Q111 44 117 63 Q119 79 101 83" /></>; break
+    case 'mouth': body = <><path d="M53 62 Q77 44 98 55 Q119 44 143 62 Q119 85 98 78 Q77 85 53 62 Z M98 55 V78" /></>; break
+    case 'heart': body = <><path d="M98 99 C56 72 42 49 62 33 C78 22 96 32 98 46 C100 32 118 22 134 33 C154 49 140 72 98 99 Z" className="fill-red-100 dark:fill-red-950/40" /><path d="M70 52 Q78 44 88 47" opacity=".55" /></>; break
+    case 'water': body = <><path d="M32 55 Q53 37 74 55 T116 55 T158 55 M32 73 Q53 55 74 73 T116 73 T158 73 M32 91 Q53 73 74 91 T116 91 T158 91" /></>; break
+    case 'tree': body = <><path d="M98 107 V64 M73 98 H123" /><circle cx="98" cy="47" r="28" className="fill-emerald-100 dark:fill-emerald-950/40" /><path d="M98 21 V73 M74 47 H122 M83 35 L98 47 113 35 M83 59 L98 47 113 59" opacity=".6" /></>; break
+    case 'mountain': body = <><path d="M27 100 L67 47 88 73 113 34 169 100 Z M113 34 L105 52 H121" /><path d="M67 47 L80 63" /></>; break
+    case 'stone': body = <><path d="M58 94 L47 65 67 39 111 30 143 48 150 79 128 101 80 105 Z M72 52 L92 68 M92 68 L72 91" /></>; break
+    case 'sun': body = <><circle cx="98" cy="62" r="25" className="fill-amber-100 dark:fill-amber-900/40" /><path d="M98 20 V31 M98 93 V104 M56 62 H45 M151 62 H140 M69 33 L61 25 M135 33 L143 25 M69 91 L61 99 M135 91 L143 99" /></>; break
+    case 'night': body = <><path d="M118 29 C80 34 55 65 71 91 C84 111 117 116 138 98 C99 97 82 60 118 29 Z" className="fill-amber-100 dark:fill-amber-900/40" /><path d="M137 35 V43 M133 39 H141 M156 56 V62 M153 59 H159" /></>; break
+    case 'bread': body = <><path d="M51 79 Q51 53 98 53 Q145 53 145 79 V94 H51 Z M64 82 L74 62 M88 84 L98 61 M112 84 L122 61 M132 81 L137 69" /></>; break
+    case 'sword': body = <><path d="M49 98 L143 27 M129 26 L147 24 143 42 M57 88 L84 102 M43 106 L62 91" /><circle cx="49" cy="98" r="4" className="fill-amber-200" /></>; break
+    case 'altar': body = <><path d="M58 100 V61 H138 V100 M48 61 H148 M66 61 V48 H84 V61 M112 61 V48 H130 V61" /><path d="M98 44 C84 35 87 25 98 14 C109 25 112 35 98 44 Z" className="fill-amber-200" /></>; break
+    case 'treasure': body = <><circle cx="73" cy="61" r="19" className="fill-amber-200" /><circle cx="126" cy="66" r="17" className="fill-amber-200" /><path d="M73 51 V71 M66 55 H80 M126 57 V75 M119 61 H133" /><rect x="56" y="88" width="90" height="14" rx="3" /></>; break
+    case 'earth': body = <><circle cx="98" cy="61" r="39" /><path d="M76 30 Q86 45 105 42 Q118 40 130 52 M65 69 Q83 64 95 77 Q102 90 95 99 M114 83 Q125 74 137 81" /></>; break
+    case 'praise': body = <><Person x={98} /><path d="M86 51 L72 31 M110 51 L124 31" /><path d="M98 17 V7 M73 20 L66 11 M123 20 L130 11" /></>; break
+    default:
+      if (scene?.startsWith('number:')) body = <text x="98" y="88" textAnchor="middle" stroke="none" className="fill-teal-900 text-6xl font-semibold dark:fill-teal-200">{scene.slice(7)}</text>
+      else return null
   }
   return <svg viewBox="0 0 196 121" aria-hidden="true" className="mx-auto block h-28 w-full max-w-64 fill-none stroke-teal-900 dark:stroke-teal-200" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <path d="M20 105 H176" opacity=".22" />{body}
@@ -102,14 +163,15 @@ function Scene({ scene }) {
 function WordPicture({ word, gloss, image, allowLookup, onImageError }) {
   const [result, setResult] = useState(null)
   const [failed, setFailed] = useState(null)
+  const reviewed = isReviewedCatalogImage(word, gloss)
   useEffect(() => {
-    if (image || !allowLookup || !word) return
+    if (image || !allowLookup || !word || !reviewed) return
     let current = true
     findHebrewCardImage(word).then(picture => {
       if (current) setResult({ word, picture })
     })
     return () => { current = false }
-  }, [word, image, allowLookup])
+  }, [word, gloss, image, allowLookup, reviewed])
 
   const picture = image || (result?.word === word ? result?.picture : null)
   if (!picture || failed === picture.image_url) return null
@@ -125,13 +187,13 @@ function WordPicture({ word, gloss, image, allowLookup, onImageError }) {
 function FormThumb({ word, gloss }) {
   const [src, setSrc] = useState(null)
   useEffect(() => {
-    if (!word) return
+    if (!word || !isReviewedCatalogImage(word, gloss)) return
     let current = true
     findHebrewCardImage(word).then(picture => {
       if (current && picture) setSrc(picture.image_url)
     })
     return () => { current = false }
-  }, [word])
+  }, [word, gloss])
   if (!src) return null
   return <img src={src} alt={`Illustration for ${gloss || word}`} loading="lazy" decoding="async"
     className="mx-auto mt-1 h-16 w-full rounded object-contain" onError={() => setSrc(null)} />
@@ -150,7 +212,8 @@ export default function HebrewCardVisual({ word, gloss, nodeId, root, derivedWor
       <div aria-hidden="true" className="mx-auto h-3 w-px bg-teal-600 dark:bg-teal-400" />
       <ul className="m-0 grid list-none grid-cols-2 gap-2 border-t border-teal-600 p-0 pt-2 dark:border-teal-400">
         {visual.forms.map(({ word: form, gloss: meaning }, i) => <li key={`${i}-${form}`} className="rounded bg-white/70 px-2 pb-1 dark:bg-neutral-900/60">
-          <bdi className="block font-hebrew-biblical text-lg" lang="he" dir="rtl">{form}</bdi><span className="text-xs">{meaning}</span>
+          <span className="inline-flex items-center justify-center gap-0.5"><bdi className="font-hebrew-biblical text-lg" lang="he" dir="rtl">{form}</bdi><SpeakButton word={form} /></span>
+          <span className="block text-xs">{meaning}</span>
           <FormThumb word={form} gloss={meaning} />
         </li>)}
       </ul>
@@ -161,9 +224,17 @@ export default function HebrewCardVisual({ word, gloss, nodeId, root, derivedWor
     const [from, fromGloss, to, toGloss, note] = visual.example
     return <figure className={panel} aria-label="Form comparison">
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 p-3 text-center">
-        <div><bdi className="block font-hebrew-biblical text-lg" lang="he" dir="rtl">{from}</bdi><span className="text-xs">{fromGloss}</span></div>
+        <div>
+          <bdi className="inline-block align-middle font-hebrew-biblical text-lg" lang="he" dir="rtl">{from}</bdi>
+          <SpeakButton word={from} />
+          <span className="block text-xs">{fromGloss}</span>
+        </div>
         <span aria-hidden="true">↔</span>
-        <div><bdi className="block font-hebrew-biblical text-lg" lang="he" dir="rtl">{to}</bdi><span className="text-xs">{toGloss}</span></div>
+        <div>
+          <bdi className="inline-block align-middle font-hebrew-biblical text-lg" lang="he" dir="rtl">{to}</bdi>
+          <SpeakButton word={to} />
+          <span className="block text-xs">{toGloss}</span>
+        </div>
       </div><figcaption className={captionStyle}>{note}</figcaption>
     </figure>
   }

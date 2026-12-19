@@ -59,6 +59,47 @@ const wordCues = [
   ['מי', /^who\?/i, 'who', 'The question asks which person belongs in the empty place.'],
   ['מה', /^what\?/i, 'what', 'The question asks for the missing thing or information.'],
   ['מדוע', /^why\?/i, 'why', 'The question asks for the cause that led to the event.'],
+  ['אב', /\bfather\b/i, 'family', 'A father — an adult man in a family.'],
+  ['אם', /\b(mother|matriarch)\b/i, 'family', 'A mother — an adult woman in a family.'],
+  ['בן', /\bson\b/i, 'family', 'A son — a male child in a family.'],
+  ['בת', /\bdaughter\b/i, 'family', 'A daughter — a female child in a family.'],
+  ['אח', /\bbrother\b/i, 'family', 'A brother — a male sibling in a family.'],
+  ['אחות', /\bsister\b/i, 'family', 'A sister — a female sibling in a family.'],
+  ['איש', /\b(man|husband)\b/i, 'person', 'A man / husband — an adult male person.'],
+  ['אשה', /\b(woman|wife)\b/i, 'family', 'A woman / wife — an adult female person.'],
+  ['אדם', /\b(man|humanity)\b/i, 'person', 'A human being — man / humanity.'],
+  ['עם', /\b(people|nation)\b/i, 'group', 'A people — a group bound together as a nation.'],
+  ['גוי', /\b(nation|people|gentiles)\b/i, 'group', 'A nation / people — a group of peoples.'],
+  ['קהל', /\b(congregation|assembly)\b/i, 'group', 'A congregation — an assembled group.'],
+  ['עדה', /\b(congregation|assembly)\b/i, 'group', 'A congregation — an assembled community.'],
+  ['עיר', /\b(city|cities)\b/i, 'city', 'A city — a built-up place where people live together.'],
+  ['העיר', /\b(city|cities)\b/i, 'city', 'The city — a built-up place where people live together.'],
+  ['ירושלים', /\bjerusalem\b/i, 'city', 'Jerusalem — the city named in Scripture.'],
+  ['דרך', /\b(way|road|path)\b/i, 'road', 'A way / road — the path someone travels.'],
+  ['יד', /\b(hand|power)\b/i, 'hand', 'A hand — the body part, and by extension power or agency.'],
+  ['עין', /\beye\b/i, 'eye', 'An eye — the body part for seeing; also a spring of water.'],
+  ['פה', /\bmouth\b/i, 'mouth', 'A mouth — the body part for speaking and eating.'],
+  ['שפה', /\b(lip|language|edge|shore)\b/i, 'mouth', 'Lips — speech or language; also the edge or shore of something.'],
+  ['קול', /\b(voice|sound)\b/i, 'speak', 'A voice — sound that is heard.'],
+  ['כסף', /\b(silver|money)\b/i, 'treasure', 'Silver — a precious metal used as money.'],
+  ['חרב', /\bsword\b/i, 'sword', 'A sword — a bladed weapon.'],
+  ['חרבך', /\bsword\b/i, 'sword', 'A sword — a bladed weapon.'],
+  ['מזבח', /\baltar\b/i, 'altar', 'An altar — a raised place for offering sacrifice.'],
+  ['עץ', /\b(tree|wood)\b/i, 'tree', 'A tree — living wood; also wood or a wooden object.'],
+  ['ים', /\b(sea|west)\b/i, 'water', 'The sea — the great body of water; west in orientation.'],
+  ['ארץ', /\b(earth|land)\b/i, 'earth', 'The earth / land — the ground and the land God gives.'],
+  ['יום', /\b(day|days)\b/i, 'sun', 'A day — the daylight period marked by the sun.'],
+  ['אחד', /\bone\b/i, 'number:1', 'One — the first cardinal number.'],
+  ['שנים', /\btwo\b/i, 'number:2', 'Two — the second cardinal number.'],
+  ['שני', /\btwo\b/i, 'number:2', 'Two — the second cardinal number.'],
+  ['שלש', /\bthree\b/i, 'number:3', 'Three — the third cardinal number.'],
+  ['שלוש', /\bthree\b/i, 'number:3', 'Three — the third cardinal number.'],
+  ['ארבע', /\bfour\b/i, 'number:4', 'Four — the fourth cardinal number.'],
+  ['שבע', /\bseven\b/i, 'number:7', 'Seven — the seventh cardinal number.'],
+  ['עשר', /\bten\b/i, 'number:10', 'Ten — the tenth cardinal number.'],
+  ['עשרה', /\bten\b/i, 'number:10', 'Ten — the tenth cardinal number.'],
+  ['עשרים', /\btwenty\b/i, 'number:20', 'Twenty — a cardinal number.'],
+  ['שלשים', /\bthirty\b/i, 'number:30', 'Thirty — a cardinal number.'],
 ]
 
 const grammarExamples = {
@@ -108,6 +149,33 @@ const grammarExamples = {
   preposition_independent: ['עַל הַבַּיִת', 'on the house', 'תַּחַת הַבַּיִת', 'under the house', 'The separate preposition changes the spatial relationship.'],
   demonstratives: ['זֶה', 'this (near)', 'הַהוּא', 'that (far)', 'Proximity decides the form: near things take זֶה, distant things הַהוּא.'],
   definite_article: ['מֶלֶךְ', 'a king', 'הַמֶּלֶךְ', 'the king', 'The prefixed הַ makes the noun definite.'],
+  begadkefat: ['בָּרָא', 'he created (Bet with dagesh: b)', 'אֶבֶן', 'stone (Bet without dagesh: v)', 'Dagesh makes the six begadkefat letters hard; without it they become fricative: ב→ב (b→v), כ→כ (k→kh), פ→פ (p→f).'],
+  dagesh_types: ['בְּרֵאשִׁית', 'in the beginning — dagesh lene in בּ', 'הַשָּׁמַיִם', 'the heavens — dagesh forte doubles the ש', 'The same dot has different jobs: lene marks a stop, forte marks historical doubling.'],
+  independent_prepositions: ['אֶל הָאָרֶץ', 'to the land (direction)', 'עַל פְּנֵי הַמָּיִם', 'over the face of the waters (position)', 'Independent prepositions are separate words; they add direction or position.'],
+  adjective_agreement: ['הָאִישׁ הַטּוֹב', 'the good man', 'הָאִישׁ טוֹב', 'the man is good', 'Attributive adjectives agree with the noun in gender, number, and definiteness; predicate adjectives do not take the article.'],
+  construct_chain: ['בֵּית הַמִּקְדָּשׁ', 'house of the sanctuary', 'בָּתֵּי הַמֶּלֶךְ', 'houses of the king', 'A construct chain links nouns as “X of Y”; only the final noun can take the definite article.'],
+  interrogatives: ['הָאִישׁ', 'the man', 'הֲאִישׁ', 'the man? (question)', 'The interrogative הֲ turns a sentence into a yes/no question; question words ask who, what, why, where.'],
+  nominal_clauses: ['זֶה סֵפֶר', 'this is a book', 'אֲנִי יְהוָה', 'I am YHWH', 'Present-tense Hebrew often links subject and predicate without a verb “to be.”'],
+  prepositions_with_suffixes: ['לִי', 'to me', 'לָהֶם', 'to them', 'Prepositions fuse with pronoun suffixes into single words.'],
+  pronominal_suffixes_nouns: ['דְּבָרוֹ', 'his word', 'סוּסֵינוּ', 'our horses', 'Possessive pronouns attach directly to the noun as suffixes.'],
+  commands_jussive: ['קְטֹל', 'kill! (imperative)', 'יִקְטֹל', 'let him kill / may he kill (jussive)', 'Person and form signal command: imperative for direct address, jussive for third person.'],
+  infinitive_absolute: ['מוֹת תָּמוּת', 'you shall surely die', 'שָׁמוֹר תִּשְׁמְרוּן', 'you shall surely keep', 'An infinitive absolute before a finite verb of the same root intensifies the action.'],
+  infinitive_construct: ['לִשְׁמֹר', 'to keep', 'בְּבוֹא הַמֶּלֶךְ', 'when the king comes', 'The infinitive construct is a verbal noun, often joined to a preposition.'],
+  numeral_agreement: ['שְׁלֹשָׁה בָנִים', 'three sons', 'שָׁלֹשׁ בָּנוֹת', 'three daughters', 'Numbers 3–10 take a form that looks opposite to the noun’s gender ending.'],
+  object_suffixes_verbs: ['שְׁמָרַנִי', 'he kept me', 'וַיִּקְטְלֵהוּ', 'and he killed him', 'Object pronouns attach to the verb; the verb stem often changes before the suffix.'],
+  cognate_accusative: ['חָלַם חֲלוֹם', 'he dreamed a dream', 'יָרֵא יִרְאָה', 'he feared a fear', 'A verb may be followed by a noun from the same root to intensify the action.'],
+  emphatic_structures: ['וַיִּקְרָא אֱלֹהִים לָאוֹר יוֹם', 'God called the light day', 'לָאוֹר קָרָא אֱלֹהִים יוֹם', 'THE LIGHT God called day', 'Moving a word to the front marks it as the focus or contrast.'],
+  vav_consecutive: ['וַיֹּאמֶר', 'and he said (wayyiqtol)', 'וְאָהַבְתָּ', 'and you shall love (weqatal)', 'Waw-prefixed verb forms advance narrative or continue instruction; context guides the reading.'],
+  weqatal_discourse: ['וְאָהַבְתָּ אֵת יְהוָה', 'and you shall love YHWH', 'שָׁמוֹר תִּשְׁמְרוּן', 'you shall surely keep', 'Weqatal often continues instructions or projected sequences.'],
+  word_order: ['וַיֹּאמֶר אֱלֹהִים יְהִי אוֹר', 'Verb–Subject order: God said…', 'לָאוֹר קָרָא אֱלֹהִים יוֹם', 'Fronted object: THE LIGHT God called…', 'Narrative usually puts the verb first, but fronting highlights a word.'],
+  syllable_basics: ['מָה', 'open syllable CV (mah)', 'דָּבָר', 'first syllable CVC (da-VAR)', 'Every syllable begins with a consonant; CV is open, CVC is closed.'],
+  syllable_open: ['מָה', 'CV — open syllable', 'שָׁלוֹם', 'CV–CVC — compare the open first syllable', 'An open syllable ends in a vowel, leaving the next consonant for the next syllable.'],
+  syllable_closed: ['דָּבָר', 'CVC–CVC (da-VAR)', 'מָה', 'CV — open syllable', 'A closed syllable ends in a consonant; its weight affects accent and vowel changes.'],
+  syllable_division: ['בְּרֵאשִׁית', 'be-re-SHIT — three syllables', 'שָׁלוֹם', 'sha-LOME — two syllables', 'Divide between consonants, keeping one consonant with the following vowel.'],
+  syllable_stress: ['שָׁלוֹם', 'sha-LOME — stress on the final syllable', 'בָּנוּ', 'ba-NU — final stress', 'Hebrew stress is usually final or penultimate; accents mark it in the text.'],
+  noun_gender: ['מֶלֶךְ', 'king — masculine', 'מַלְכָּה', 'queen — feminine', 'Noun gender is lexical; adjectives and pronouns agree with it.'],
+  primer_sound_system: ['א', 'alef — silent seat for a vowel', 'שָׁלוֹם', 'shalom — hear the sounds together', 'Learn the letters and their sounds before memorizing whole words.'],
+  transliteration_guide: ['שָׁלוֹם', 'shah-LOME — capitals mark stress', 'בְּרֵאשִׁית', 'beh-reh-SHEET — hyphens split syllables', 'The respelling uses CAPITALS for the stressed syllable.'],
 }
 
 export function imageHeadword(word) {
@@ -126,6 +194,7 @@ const nodeScenes = {
   phrase_word_of_lord: ['writing', 'The spoken word kept as a scroll: the word of YHWH.'],
   phrase_in_that_day: ['far', 'The speaker points to a distant time: in that day.'],
   direct_object_marker: ['object', 'אֵת points to what receives the action; usually no separate English word.'],
+  direct_object: ['object', 'אֵת points to the definite direct object; usually no separate English word.'],
   relative_clause: ['relative', 'The second part adds information about a person or thing already mentioned.'],
   waw_relative: ['relative', 'אֲשֶׁר opens the clause; a pronoun later resumes the same person or thing.'],
   conditional_sentences: ['if', 'אִם sets a condition with two branches: if… then….'],
@@ -145,6 +214,55 @@ export function getHebrewVisual({ word, gloss, nodeId, root, derivedWords } = {}
   }
   const cue = wordCues.find(([w, sense]) => w === imageHeadword(word) && sense.test(gloss || ''))
   return cue ? { kind: 'scene', scene: cue[2], caption: cue[3] } : null
+}
+
+// Curated picture allowlist. A 2026-12-19 review of all 454 auto-matched
+// Wikimedia/Openverse files found most did not depict the Hebrew gloss
+// (Abraham Lincoln for Abraham, "Give me liberty" for נתן, a Build-engine logo
+// for בנה). Only pictures reviewed against the sense on the card are shown to
+// learners; the local audit page still displays unverified candidates for review.
+const reviewedCatalogPictures = [
+  ['אש', /\b(fire|flame)\b/i],
+  ['אהל', /\btabernacle\b/i],
+  ['משכן', /\btabernacle\b/i],
+  ['צאן', /\b(sheep|flock|goats?)\b/i],
+  ['פרי', /\bfruit\b/i],
+  ['יין', /\bwine\b/i],
+  ['חמרו', /\b(ass|donkey)\b/i],
+  ['בית', /\b(house|household)\b/i],
+  ['מצרים', /\begypt\b/i],
+  ['מים', /\bwater\b/i],
+  ['לחם', /\bbread\b/i],
+  ['זהב', /\bgold\b/i],
+  ['בבל', /\bbabylon\b/i],
+  ['פרעה', /\bpharaoh\b/i],
+  ['הר', /\b(mountain|hill)\b/i],
+  ['חמש', /\bfive\b/i],
+  ['במדבר', /\bwilderness\b/i],
+  ['גבול', /\b(border|boundary|territory)\b/i],
+  ['שער', /\b(gate|door|entrance)\b/i],
+  ['אבן', /\bstone\b/i],
+  ['שכב', /\b(lie down|sleep)\b/i],
+  ['לילה', /\bnight\b/i],
+  ['שמש', /\b(sun|day)\b/i],
+  ['לשון', /\b(tongue|language)\b/i],
+  ['חלון', /\bwindow\b/i],
+  ['נחשת', /\b(bronze|copper|brass)\b/i],
+  ['סוס', /\b(horse|horses|neighings?)\b/i],
+  ['כבש', /\blamb\b/i],
+  ['עצם', /\bbones?\b/i],
+  ['חית', /\b(wild animal|beast)\b/i],
+  ['כרם', /\bvineyard\b/i],
+  ['לב', /\bheart\b/i],
+  ['לבב', /\bheart\b/i],
+  ['לרב', /\b(multitude|abundance)\b/i],
+  ['המון', /\b(multitude|tumult|crowd)\b/i],
+]
+
+export function isReviewedCatalogImage(word, gloss = '') {
+  const plain = imageHeadword(word)
+  if (!plain) return false
+  return reviewedCatalogPictures.some(([headword, sense]) => headword === plain && sense.test(gloss || ''))
 }
 
 // Share in-flight requests and known hits/misses between the review queue and

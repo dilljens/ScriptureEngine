@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { currentSessionToken, fetchJSON } from '../api'
+import { imageHeadword, isReviewedCatalogImage } from '../lib/hebrew-card-media'
 
 /**
  * WordPopup — appears when clicking a Hebrew word.
@@ -15,17 +16,18 @@ export default function WordPopup({ data, onClose, readAlongData }) {
   const audioRef = useRef(null)
   const popupRef = useRef(null)
 
-  // Fetch image for this word when popup opens
+  // Fetch a reviewed catalog image for this word when the popup opens.
+  // Unreviewed auto-matched files can depict an unrelated sense; stay blank.
   useEffect(() => {
-    if (data?.word) {
-      const word = data.word.replace(/\u0591-\u05AF/g, '').trim()
-      if (word) {
-        fetchJSON(`/hebrew/image/${encodeURIComponent(word)}`)
-          .then(r => { if (r.ok && r.data) setImageData(r.data) })
-          .catch(() => {})
-      }
-    }
-  }, [data?.word])
+    setImageData(null)
+    const word = imageHeadword(data?.word || '')
+    if (!word || !isReviewedCatalogImage(word, data?.english || data?.gloss || '')) return
+    let cancelled = false
+    fetchJSON(`/hebrew/image/${encodeURIComponent(word)}`)
+      .then(r => { if (!cancelled && r.ok && r.data) setImageData(r.data) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [data?.word, data?.english, data?.gloss])
 
   // Close on Escape
   useEffect(() => {

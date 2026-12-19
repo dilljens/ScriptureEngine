@@ -111,7 +111,7 @@ function ImagePanel({ item, props, visual, verdict, onReview }) {
     }</p>}
     {state.status !== 'loading' && !image && visual && <p className={`mt-3 ${muted}`}>No catalog photo for this entry — for abstract words the diagram above is the intended visual; flag it if the caption misses the gloss sense.</p>}
     {image && <>
-      <p className={`mt-2 ${muted}`}>Image catalog · {image.source || 'source not labeled'}</p>
+      <p className={`mt-2 ${muted}`}>Catalog candidate (not shown to learners until reviewed) · {image.source || 'source not labeled'}</p>
       <figure aria-label="Word picture" className="my-3 overflow-hidden rounded-lg border border-teal-200 bg-teal-50 dark:border-teal-900 dark:bg-teal-950/50">
         <img src={image.image_url} alt={`Catalog illustration for ${item.gloss || item.word}`} loading="lazy" decoding="async"
           className="h-32 w-full object-contain sm:h-40" onError={() => setFailed(true)} />
