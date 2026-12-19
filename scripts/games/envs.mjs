@@ -48,12 +48,14 @@ export function factoryRate(state, doctrine = state.doctrine) {
   const extract = doctrine === 'haul' ? 1.6 : doctrine === 'assay' ? 1 : 1
   const value = doctrine === 'haul' ? 1.8 : doctrine === 'assay' ? 2.6 : 2
   const shipMul = doctrine === 'assay' ? 0.7 : 1
+  const foundry = Number.isFinite(state.blueprints?.foundry) ? state.blueprints.foundry : 0
+  const logistics = Number.isFinite(state.blueprints?.logistics) ? state.blueprints.logistics : 0
   const yieldPerParts = 0.7 + 0.06 * (lv('bins') - 1)
-  const gather = 0.5 * lv('tugs') * extract
+  const gather = 0.5 * lv('tugs') * extract * (1 + 0.20 * logistics)
   const sort = 0.9 * lv('sorter')
   const ship = 0.55 * lv('processor') * shipMul
   const partsPerSec = Math.min(gather, sort, ship / yieldPerParts) * yieldPerParts
-  return partsPerSec * value
+  return partsPerSec * value * (1 + 0.12 * foundry)
 }
 
 function buildFactoryActions() {
@@ -67,6 +69,11 @@ function buildFactoryActions() {
     actions.push(makeAction(`doctrine:${id}`, `Choose ${id} doctrine`,
       (s) => !s.doctrine && s.credits + 1e-9 >= FACTORY_DOCTRINE_UNLOCK,
       (s) => factory.chooseDoctrine(s, id).ok))
+  }
+  for (const id of ['foundry', 'logistics']) {
+    actions.push(makeAction(`recycle:${id}`, `Recycle for ${id} blueprint`,
+      (s) => (s.contracts ?? 0) >= factory.PRESTIGE_CONTRACTS,
+      (s) => factory.recycleLine(s, id).ok))
   }
   actions.push(makeAction('wait', 'Wait', () => true, () => true))
   return actions
@@ -93,6 +100,7 @@ export const factoryEnv = {
     cash: Math.round(state.credits * 10) / 10,
     levels: `t${state.levels.tugs ?? 1}/s${state.levels.sorter ?? 1}/p${state.levels.processor ?? 1}/b${state.levels.bins ?? 1}`,
     doctrine: state.doctrine || '—',
+    blueprints: `f${state.blueprints?.foundry ?? 0}/l${state.blueprints?.logistics ?? 0}`,
     earnedPerMin: elapsed > 0 ? Math.round((state.totals.credits / elapsed) * 60 * 10) / 10 : 0,
   }),
   // Discretized state for tabular Q-learning.
@@ -103,7 +111,8 @@ export const factoryEnv = {
     const sorted = clamp(Math.floor((state.sorted / Math.max(1, 8 + 1.5 * (state.levels?.sorter ?? 1) + 4 * ((state.levels?.bins ?? 1) - 1))) * 3), 0, 2)
     const doc = state.doctrine === 'haul' ? 1 : state.doctrine === 'assay' ? 2 : 0
     const contracts = Math.min(4, state.contracts ?? 0)
-    return `${creditBucket}|${raw}${sorted}|${lv('tugs')}${lv('sorter')}${lv('processor')}${lv('bins')}|${doc}|${contracts}`
+    const bp = `${Math.min(4, state.blueprints?.foundry ?? 0)}${Math.min(4, state.blueprints?.logistics ?? 0)}`
+    return `${creditBucket}|${raw}${sorted}|${lv('tugs')}${lv('sorter')}${lv('processor')}${lv('bins')}|${doc}|${contracts}|${bp}`
   },
   features: (state) => {
     const lv = (k) => Math.min(8, state.levels?.[k] ?? 1) / 8
@@ -111,7 +120,8 @@ export const factoryEnv = {
     const capSorted = 8 + 1.5 * (state.levels?.sorter ?? 1) + 4 * ((state.levels?.bins ?? 1) - 1)
     const c = contractAt(state.contracts ?? 0)
     const prev = (state.contracts ?? 0) > 0 ? contractAt((state.contracts ?? 0) - 1).goal : 0
-    const contractProgress = clamp((state.totals.shipped - prev) / Math.max(1, c.goal - prev), 0, 1)
+    const runShipped = Number.isFinite(state.runShipped) ? state.runShipped : (state.totals?.shipped ?? 0)
+    const contractProgress = clamp((runShipped - prev) / Math.max(1, c.goal - prev), 0, 1)
     return [
       1,
       Math.min(1, Math.log2(state.credits + 1) / 12),
@@ -129,6 +139,9 @@ export const factoryEnv = {
       factoryRate(state) / Math.max(0.01, factoryRate(state, 'haul')) / 3,
       factoryRate(state) / Math.max(0.01, factoryRate(state, 'assay')) / 3,
       state.credits + 1e-9 >= factoryCost(state, 'tugs') ? 1 : 0,
+      Math.min(1, (state.blueprints?.foundry ?? 0) / 4),
+      Math.min(1, (state.blueprints?.logistics ?? 0) / 4),
+      (state.contracts ?? 0) >= factory.PRESTIGE_CONTRACTS ? 1 : 0,
     ]
   },
 }
@@ -165,6 +178,11 @@ function buildDefenseActions() {
         return Boolean(tw) && tw.level < defenseMaxLevel && s.motes + 1e-9 >= defenseUpgradeCost(tw)
       },
       (s) => defense.upgrade(s, i)))
+    for (const mode of ['first', 'strong']) {
+      actions.push(makeAction(`target:${i}:${mode}`, `Target ${mode} on socket ${i === 0 ? 'A' : 'B'}`,
+        (s) => Boolean(s.sockets[i]?.tower) && (s.sockets[i].tower.targeting ?? 'first') !== mode,
+        (s) => defense.setTargeting(s, i, mode)))
+    }
   }
   actions.push(makeAction('wait', 'Wait', () => true, () => true))
   return actions

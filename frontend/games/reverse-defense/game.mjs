@@ -378,7 +378,6 @@ export const game = {
         btn.disabled = state.currency < cost;
         btn.querySelector(".ss-uplevel").textContent = `Lv ${level}`;
         btn.querySelector(".ss-upcost").textContent = `${cost} salvage`;
-        btn.setAttribute("aria-label", `${u.name}, level ${level}, costs ${cost} salvage`);
       }
       for (const route of routes) {
         const id = route.dataset.route;
@@ -392,17 +391,14 @@ export const game = {
         if (id === 'split') {
           route.textContent = 'Split lanes';
           route.title = 'Alternate both lanes (shares the fort damage pool, so weaker than focusing)';
-          route.setAttribute('aria-label', 'Split lanes');
         } else if (id === 'short') {
           const duty = `${shortLight ? 'light' : 'heavy'} guard ${fmtGuard(base.guards[0])}`;
           route.textContent = `Upper · ${shortLight ? 'light' : 'heavy'} ${fmtGuard(base.guards[0])}`;
           route.title = `Upper lane: shorter, ${duty}`;
-          route.setAttribute('aria-label', `Upper lane — ${duty}`);
         } else {
           const duty = `${shortLight ? 'heavy' : 'light'} guard ${fmtGuard(base.guards[1])}`;
           route.textContent = `Lower · ${shortLight ? 'heavy' : 'light'} ${fmtGuard(base.guards[1])}`;
           route.title = `Lower lane: longer, ${duty}`;
-          route.setAttribute('aria-label', `Lower lane — ${duty}`);
         }
       }
       const cd = state.rallyCd ?? 0;

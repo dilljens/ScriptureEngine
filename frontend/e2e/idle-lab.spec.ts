@@ -45,8 +45,8 @@ test('boards fit the viewport and their command controls still work', async ({ p
   }
 
   await page.getByRole('button', { name: 'Test: +1 minute' }).click()
-  await page.getByRole('button', { name: /Tug fleet, level 1/ }).click()
-  await expect(page.getByRole('button', { name: /Tug fleet, level 2/ })).toBeVisible()
+  await page.getByRole('button', { name: /Tug fleet.*Lv 1/ }).click()
+  await expect(page.getByRole('button', { name: /Tug fleet.*Lv 2/ })).toBeVisible()
   await assertBoard('factory', '.ojf-viz')
 
   await switcher.getByRole('button', { name: 'Defense', exact: true }).click()
@@ -62,7 +62,7 @@ test('boards fit the viewport and their command controls still work', async ({ p
   await assertBoard('defense', '.mtl-map svg')
 
   await switcher.getByRole('button', { name: 'Stick Swarm', exact: true }).click()
-  const lowerLane = page.getByRole('button', { name: 'Lower lane' })
+  const lowerLane = page.getByRole('button', { name: /^Lower/ })
   await lowerLane.click()
   await expect(lowerLane).toHaveAttribute('aria-pressed', 'true')
   await assertBoard('swarm', '.ss-scene')
@@ -83,15 +83,23 @@ test('depth and feedback: contracts, cargo bays, wave preview, Flare, Rally and 
   await advance.click()
   await expect(page.locator('.ojf-contract-name')).toHaveText(/Contract 2/)
   await expect(page.locator('.ojf-status')).toContainText(/Contract delivered/)
-  const bays = page.getByRole('button', { name: /Cargo bays, level 1/ })
+  const bays = page.getByRole('button', { name: /Cargo bays.*Lv 1/ })
   await expect(bays).toBeEnabled()
   await bays.click()
-  await expect(page.getByRole('button', { name: /Cargo bays, level 2/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Cargo bays.*Lv 2/ })).toBeVisible()
+  // Blueprint recycling UI exists and stays locked before Contract 5.
+  const foundry = page.getByRole('button', { name: /Foundry Charter/ })
+  await expect(foundry).toBeVisible()
+  await expect(foundry).toBeDisabled()
 
   const switcher = page.getByRole('navigation', { name: 'Switch game' })
   await switcher.getByRole('button', { name: 'Defense', exact: true }).click()
   await expect(page.locator('[data-preview]')).toContainText(/Next wave 1: 10 moths/)
   await expect(page.getByRole('button', { name: 'Flare 28' }).first()).toBeVisible()
+  const target = page.getByRole('button', { name: 'Target: First' }).first()
+  await expect(target).toBeEnabled()
+  await target.click()
+  await expect(page.getByRole('button', { name: 'Target: Strong' }).first()).toBeVisible()
 
   await switcher.getByRole('button', { name: 'Stick Swarm', exact: true }).click()
   await expect(page.getByRole('button', { name: /War banner/ })).toBeVisible()

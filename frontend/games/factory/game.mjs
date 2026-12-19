@@ -51,6 +51,22 @@ const DOCTRINES = {
   assay: { name: 'Assay Guild', blurb: '+30% shipment value, -30% furnace speed', extract: 1, value: 1.3, ship: 0.7 },
 };
 
+// Endless blueprint ladder: after clearing contract 5 you may recycle the
+// line (reset shop, credits, doctrine and contract progress) for a permanent
+// blueprint level. Foundry boosts value; Logistics boosts extraction.
+const PRESTIGE_CONTRACTS = 5;
+const BLUEPRINTS = {
+  foundry: { name: 'Foundry Charter', blurb: '+12% shipment value per level' },
+  logistics: { name: 'Logistics Charter', blurb: '+20% extraction per level' },
+};
+const blueprintsOf = (state) => ({
+  foundry: Number.isFinite(state.blueprints?.foundry) ? state.blueprints.foundry : 0,
+  logistics: Number.isFinite(state.blueprints?.logistics) ? state.blueprints.logistics : 0,
+});
+const runShippedOf = (state) => Number.isFinite(state.runShipped)
+  ? state.runShipped
+  : (state.totals?.shipped ?? 0);
+
 function create() {
   return {
     v: 1,
@@ -61,6 +77,8 @@ function create() {
     levels: { tugs: 1, sorter: 1, processor: 1, bins: 1 },
     doctrine: null,
     contracts: 0,
+    runShipped: 0,
+    blueprints: { foundry: 0, logistics: 0 },
     totals: { gathered: 0, sorted: 0, shipped: 0, credits: 0 },
     flow: { gather: 0, sort: 0, ship: 0 },
     acc: 0,
@@ -81,11 +99,12 @@ function caps(state) {
 
 function capacity(state) {
   const d = doctrineOf(state);
+  const bp = blueprintsOf(state);
   return {
-    gather: BASE.tug * state.levels.tugs * d.extract,
+    gather: BASE.tug * state.levels.tugs * d.extract * (1 + 0.20 * bp.logistics),
     sort: BASE.sorter * state.levels.sorter,
     ship: BASE.furnace * state.levels.processor * d.ship,
-    value: BASE.value * d.value,
+    value: BASE.value * d.value * (1 + 0.12 * bp.foundry),
     yield: BASE.yield + BASE.binsYield * (levelOf(state, 'bins') - 1),
   };
 }
@@ -111,6 +130,9 @@ function step(s, dt, cap, box) {
 
   s.credits += earned;
   s.time += dt;
+  const priorShipped = s.totals.shipped;
+  const runBase = Number.isFinite(s.runShipped) ? s.runShipped : priorShipped;
+  s.runShipped = runBase + shipped;
   s.totals.gathered += gathered;
   s.totals.sorted += made;
   s.totals.shipped += shipped;
@@ -123,7 +145,7 @@ function step(s, dt, cap, box) {
   let done = s.contracts ?? 0;
   while (done < 1000) {
     const contract = contractAt(done);
-    if (s.totals.shipped + 1e-9 < contract.goal) break;
+    if (s.runShipped + 1e-9 < contract.goal) break;
     s.credits += contract.reward;
     s.totals.credits += contract.reward;
     done += 1;
@@ -168,6 +190,27 @@ function chooseDoctrine(state, id) {
   }
   state.doctrine = id;
   return { ok: true, doctrine: id };
+}
+
+function recycleLine(state, blueprintId) {
+  const def = BLUEPRINTS[blueprintId];
+  if (!def) return { ok: false, reason: 'unknown blueprint' };
+  if ((state.contracts ?? 0) < PRESTIGE_CONTRACTS) {
+    return { ok: false, reason: `clear ${PRESTIGE_CONTRACTS} contracts first` };
+  }
+  const bp = blueprintsOf(state);
+  state.blueprints = { ...bp, [blueprintId]: bp[blueprintId] + 1 };
+  state.credits = STARTER;
+  state.raw = 0;
+  state.sorted = 0;
+  state.levels = { tugs: 1, sorter: 1, processor: 1, bins: 1 };
+  state.doctrine = null;
+  state.contracts = 0;
+  state.runShipped = 0;
+  state.flow = { gather: 0, sort: 0, ship: 0 };
+  state.acc = 0;
+  // Lifetime totals survive so scores/earned-per-minute remain cumulative.
+  return { ok: true, blueprint: blueprintId, level: state.blueprints[blueprintId] };
 }
 
 function snapshot(state) {
@@ -367,7 +410,40 @@ function mount(root, state, { changed } = {}) {
   }
   docBox.append(docHead, docGrid);
 
-  root.append(head, viz, contractBox, grid, shop, docBox, statusEl);
+  const bpBox = h(doc, 'section', 'ojf-doctrine ojf-blueprints');
+  bpBox.setAttribute('aria-label', 'Recycling blueprints');
+  const bpHead = h(doc, 'div', 'ojf-doc-head');
+  const bpNote = h(doc, 'p', 'ojf-doc-note', '');
+  bpHead.append(h(doc, 'h3', 'ojf-doc-title', 'Recycling'), bpNote);
+  const bpGrid = h(doc, 'div', 'ojf-doc-grid');
+  const bpEls = {};
+  for (const id of Object.keys(BLUEPRINTS)) {
+    const def = BLUEPRINTS[id];
+    const btn = h(doc, 'button', 'ojf-doc');
+    btn.type = 'button';
+    const name = h(doc, 'span', 'ojf-doc-name', def.name);
+    const blurb = h(doc, 'span', 'ojf-doc-blurb', def.blurb);
+    btn.append(name, blurb);
+    btn.addEventListener('click', () => {
+      const r = recycleLine(state, id);
+      if (r.ok) {
+        status.text = `Recycled the line: ${def.name} Lv ${r.level}. Shop, credits, doctrine and contracts reset; blueprints kept.`;
+        sound('upgrade');
+        pop(btn);
+        if (svg) burst(svg, 355, 100, { color: '#ffcf7a', count: 12, spread: 40 });
+      } else {
+        status.text = `Recycling unavailable: ${r.reason}.`;
+        sound('tap');
+      }
+      notify();
+      render();
+    });
+    bpGrid.append(btn);
+    bpEls[id] = { btn, name, blurb };
+  }
+  bpBox.append(bpHead, bpGrid);
+
+  root.append(head, viz, contractBox, grid, shop, docBox, bpBox, statusEl);
 
   let prevContracts = state.contracts ?? 0;
 
@@ -381,11 +457,12 @@ function mount(root, state, { changed } = {}) {
 
     const contracts = state.contracts ?? 0;
     const contract = contractAt(contracts);
+    const runShipped = runShippedOf(state);
     const previousGoal = contracts > 0 ? contractAt(contracts - 1).goal : 0;
     const contractProgress = Math.max(0, Math.min(1,
-      (state.totals.shipped - previousGoal) / Math.max(1, contract.goal - previousGoal)));
+      (runShipped - previousGoal) / Math.max(1, contract.goal - previousGoal)));
     contractTitle.textContent = `Contract ${contracts + 1} · deliver ${fmt(contract.goal)} parts`;
-    contractText.textContent = `${fmt(state.totals.shipped)} shipped · +${fmt(contract.reward)} credits`;
+    contractText.textContent = `${fmt(runShipped)} shipped this run · +${fmt(contract.reward)} credits`;
     contractFill.style.width = (contractProgress * 100).toFixed(1) + '%';
 
     const actual = { gather: state.flow.gather, sort: state.flow.sort, ship: state.flow.ship };
@@ -424,7 +501,6 @@ function mount(root, state, { changed } = {}) {
       const price = costOf(kind, level);
       cost.textContent = `Lv ${level} · ${fmt(price)} credits`;
       btn.disabled = state.credits + 1e-9 < price;
-      btn.setAttribute('aria-label', `${UPGRADES[kind].name}, level ${level}, costs ${price} credits`);
     }
 
     const locked = state.credits + 1e-9 < DOCTRINE_UNLOCK;
@@ -454,6 +530,20 @@ function mount(root, state, { changed } = {}) {
     }
     prevContracts = contracts;
 
+    const bp = blueprintsOf(state);
+    const canRecycle = contracts >= PRESTIGE_CONTRACTS;
+    bpNote.textContent = canRecycle
+      ? `Ready — recycling resets shop, credits, doctrine and contracts; keeps blueprints and lifetime totals.`
+      : `Clear Contract ${PRESTIGE_CONTRACTS} to unlock recycling (resets the run for a permanent blueprint).`;
+    for (const id of Object.keys(BLUEPRINTS)) {
+      const def = BLUEPRINTS[id];
+      const refs = bpEls[id];
+      refs.name.textContent = `${def.name} · Lv ${bp[id]}`;
+      refs.blurb.textContent = def.blurb;
+      refs.btn.disabled = !canRecycle;
+      refs.btn.setAttribute('data-chosen', 'false');
+    }
+
     statusEl.textContent = status.text;
   }
 
@@ -470,7 +560,9 @@ export const game = {
   rewardStudy,
   upgrade,
   chooseDoctrine,
+  recycleLine,
   contractAt,
+  PRESTIGE_CONTRACTS,
   capacity,
   caps,
 };

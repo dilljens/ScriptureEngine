@@ -143,3 +143,20 @@ patches. Host-only visual skin stays in `frontend/game-ui/game-ui.css`.
   (9 sim + 10 Chromium/mobile Playwright), 10 WebKit/mobile-WebKit idle-lab
   checks, 578 Vitest, Vite build; balance sims in `npm run sim:games` show
   no random dominance and fewer saturated upgrades.
+
+
+## Blueprint, targeting, palette & a11y pass (2026-12-19)
+
+- **Factory:** Contract 5 unlocks Recycling: pick Foundry Charter (+12% value
+  per level) or Logistics Charter (+20% extraction per level); resets shop,
+  credits, doctrine and run contracts, keeps lifetime totals and blueprints.
+  Contracts now count `runShipped` (old saves seed it from `totals.shipped`).
+- **Defense:** per-socket `Target: First/Strong` toggle (Beacons still prefer
+  bosses); target buttons updated with card labels/tooltips.
+- **Axe-core:** added `@axe-core/playwright` + `e2e/idle-lab-a11y.spec.ts`,
+  wired into `npm run test:games`. Fixed visible-text/accessible-name
+  mismatches by dropping redundant aria-labels (button text carries the name).
+- **Palette/art:** `docs/games/PALETTE.md` documents upstream + host tokens;
+  backdrop ownership stays one CSS layer per scene; `ASSETS.md` updated.
+- **Tests:** upstream `../idle-lab` node tests pass; `npm run test:games`
+  (sim + idle-lab + a11y Playwright) pass; full unit/build/WebKit checks.

@@ -171,7 +171,7 @@ Recommendations:
   - [x] Add `npm run test:games` (root): sim contract tests + Idle Lab
         Playwright desktop/mobile spec; `sim:games` and `screenshots:games`
         scripts too.
-- [ ] **Phase 1 — Workflow harness (1 day)**
+- [x] **Phase 1 — Workflow harness (1 day)**
   - [x] `scripts/sim-games.mjs`: seeded heuristic personas, planner, and RL
         bots (Q-learning, REINFORCE, CEM) with balance tables; helpers in
         `scripts/games/{envs,bots,run,rl}.mjs`.
@@ -179,21 +179,24 @@ Recommendations:
         screenshots into `frontend/test-results/game-screenshots/`.
   - [x] `scripts/games/sim.test.mjs` (node:test): env/action cost contracts,
         deterministic episodes, seeded RL reproducibility.
-  - [ ] Add `@axe-core/playwright` check to the Idle Lab spec for the games
-        page (landmarks, names, contrast).
-  - [ ] Extract repeated colors into documented palette tokens in
+  - [x] Add `@axe-core/playwright` check to the Idle Lab spec for the games
+        page (landmarks, names, contrast) — `e2e/idle-lab-a11y.spec.ts`,
+        included in `test:games`.
+  - [x] Extract repeated colors into documented palette tokens in
         `game-ui.css` / `style.css` (`docs/games/PALETTE.md`).
-- [ ] **Phase 2 — Depth iterations (ongoing, per game)**
-  - [ ] Factory: **blueprints / prestige layer** — after contract 5, allow
-        "Recycle the line" reset for permanent +% with a clear forecast, or a
-        second recipe chain (processed parts → components) that competes for
-        the furnace; pick based on sim results.
-  - [ ] Defense: **enemy varieties** for endless nights (swift/armored/splitter
-        counters to Lamp/Beacon/Flare) + tower targeting mode (first/strongest)
-        with total-information tooltips; verify wave-10 sim isn't a wall.
-  - [ ] Swarm: **formation / lane tactics** (e.g., shield wall vs spearhead)
-        and a second active synergy with War banner; tune with the bot sim.
-  - [ ] Every change: sim tests → Playwright → screenshots → critic pass.
+- [x] **Phase 2 — Depth iterations (ongoing, per game)**
+  - [x] Factory: **blueprints / prestige layer** — Contract 5 unlocks
+        "Recycle the line" for Foundry (+12% value/level) or Logistics (+20%
+        extraction/level); resets shop/credits/doctrine/run contracts, keeps
+        lifetime totals; only own-run contracts track `runShipped`.
+  - [x] Defense: **enemy modifiers** for endless nights (Swift/Armored/Dense
+        counters to Lamp/Beacon/Flare; splitter deferred) + per-socket targeting
+        mode (`First`/`Strong`, Beacons still boss-priority) with total-info
+        labels/tooltips; campaign balance and endless sim verified.
+  - [x] Swarm: **lane tactics** — alternating light/heavy guard lanes with
+        shared fort damage pool and slower upgrade saturation (formation
+        stances deferred; route duty shown on controls + map markers).
+  - [x] Every change: sim tests → Playwright → screenshots → critic pass.
 - [ ] **Phase 3 — Engine decision gate (timebox: 0.5 day spike when needed)**
   - [ ] Trigger: a game idea needs sprites/animation/physics/tilemaps that
         would cost > 300 lines of DOM/SVG handling.
@@ -211,7 +214,7 @@ Recommendations:
         size/animation convention; use Aseprite tags for animation names.
   - [ ] SFX bank recipes in `effects.mjs`; add tiny music loop only if it
         loops cleanly and stays < ~100 KB.
-  - [ ] Asset licensing log in `docs/games/ASSETS.md`.
+  - [x] Asset licensing log in `docs/games/ASSETS.md`.
 - [ ] **Phase 5 — Cadence**
   - [ ] Weekly: run `test:games` + sim report; one human playtest on a real
         iPhone (emulation cannot verify Safari audio unlock, touch feel,

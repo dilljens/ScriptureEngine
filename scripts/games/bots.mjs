@@ -47,6 +47,13 @@ function factoryAvailableBuys(state) {
 
 /** Pick best upgrade by estimated steady-state credits/s gained per credit. */
 function factoryRateChoice(state, { binBonus = 0 } = {}) {
+  // Endless-blueprint: after 5 contracts, compare next-run rates with each
+  // blueprint and choose the larger one.
+  if ((state.contracts ?? 0) >= 5) {
+    const f = factoryRate({ ...state, blueprints: { ...(state.blueprints || {}), foundry: (state.blueprints?.foundry ?? 0) + 1 } })
+    const l = factoryRate({ ...state, blueprints: { ...(state.blueprints || {}), logistics: (state.blueprints?.logistics ?? 0) + 1 } })
+    return l > f ? 'recycle:logistics' : 'recycle:foundry'
+  }
   if (!state.doctrine && state.credits + 1e-9 >= 60) {
     const haul = factoryRate(state, 'haul')
     const assay = factoryRate(state, 'assay')

@@ -5,6 +5,7 @@ import { sound, floatText, burst, shake, pop } from '../effects.mjs';
 const DT = 0.05;
 const BASE_HP = 20;
 const MAX_TOWER_LEVEL = 5;
+const TARGET_MODES = ['first', 'strong'];
 const PATH = [[20, 215], [180, 215], [180, 95], [400, 95], [400, 215], [620, 215], [620, 135], [742, 135]];
 const SOCKETS = [{ x: 295, y: 258 }, { x: 525, y: 258 }];
 const TOWERS = {
@@ -112,7 +113,7 @@ export function create() {
     active: makeWave(1, 'push'),
     acc: 0,
     time: 0,
-    sockets: [{ tower: { type: 'lamp', level: 1, cd: 0 } }, { tower: null }],
+    sockets: [{ tower: { type: 'lamp', level: 1, cd: 0, targeting: 'first' } }, { tower: null }],
     stats: { kills: 0, leaks: 0, clears: 0, fails: 0 },
     offlineAborts: 0,
     last: 'Wave 1 is already at the gate — the starter Lamp holds the line.',
@@ -162,12 +163,20 @@ function tick(s) {
     if (tw.cd > 0) continue;
     const pos = SOCKETS[idx];
     const range = def.range + (tw.level - 1) * 12;
-    const priority = e => e.d + (tw.type === 'beacon' && e.kind === 'boss' ? PATH_LEN : 0);
+    const targeting = tw.targeting === 'strong' ? 'strong' : 'first';
+    const better = (e, best) => {
+      if (!best) return true;
+      const eBoss = tw.type === 'beacon' && e.kind === 'boss';
+      const bBoss = tw.type === 'beacon' && best.kind === 'boss';
+      if (eBoss !== bBoss) return eBoss;
+      if (targeting === 'strong') return e.hp > best.hp || (e.hp === best.hp && e.d > best.d);
+      return e.d > best.d;
+    };
     let best = null;
     for (const e of a.enemies) {
       if (e.d >= PATH_LEN) continue;
       const p = pointAt(e.d);
-      if (Math.hypot(p.x - pos.x, p.y - pos.y) <= range && (!best || priority(e) > priority(best))) best = e;
+      if (Math.hypot(p.x - pos.x, p.y - pos.y) <= range && better(e, best)) best = e;
     }
     if (!best) continue;
     tw.cd = def.cd;
@@ -264,7 +273,7 @@ export function build(state, socketIndex, type) {
   const sock = state.sockets[socketIndex];
   if (!def || !sock || sock.tower || state.motes < def.cost) return false;
   state.motes -= def.cost;
-  sock.tower = { type, level: 1, cd: 0 };
+  sock.tower = { type, level: 1, cd: 0, targeting: 'first' };
   state.last = `${def.label} built in socket ${socketIndex === 0 ? 'A' : 'B'} (-${def.cost} motes).`;
   return true;
 }
@@ -291,6 +300,14 @@ export function upgrade(state, socketIndex) {
   return true;
 }
 
+export function setTargeting(state, socketIndex, mode) {
+  const tw = state.sockets?.[socketIndex]?.tower;
+  if (!tw || !TARGET_MODES.includes(mode)) return false;
+  tw.targeting = mode;
+  state.last = `${TOWERS[tw.type].label} targeting set to ${mode === 'strong' ? 'strongest' : 'first'}.`;
+  return true;
+}
+
 export function snapshot(state) {
   return { currency: state.motes, currencyLabel: 'motes' };
 }
@@ -299,7 +316,7 @@ export function rewardStudy(state) {
   const bonus = 6 + state.cleared * 2;
   state.motes += bonus;
   state.last = `Lampwright's note read (+${bonus} motes).`;
-  return `+${bonus} motes. Scout tip: a Beacon prioritizes an armored boss over ordinary moths.`;
+  return `+${bonus} motes. Scout tip: a Beacon prioritizes an armored boss; switch a tower to Target: Strong for armored nights.`;
 }
 
 // ---- UI ---------------------------------------------------------------
@@ -315,6 +332,7 @@ export const game = {
   rewardStudy,
   waveFor,
   nightModifier,
+  setTargeting,
 };
 
 export function mount(root, state, { changed } = {}) {
@@ -394,6 +412,7 @@ export function mount(root, state, { changed } = {}) {
         <button type="button" class="mtl-btn mtl-small" data-build="beacon">Beacon 34</button>
         <button type="button" class="mtl-btn mtl-small" data-build="flare">Flare 28</button>
         <button type="button" class="mtl-btn mtl-small mtl-up" data-upgrade>Upgrade</button>
+        <button type="button" class="mtl-btn mtl-small mtl-target" data-target>Target: First</button>
       </div>`;
     const refs = {
       status: card.querySelector('[data-status]'),
@@ -401,6 +420,7 @@ export function mount(root, state, { changed } = {}) {
       beacon: card.querySelector('[data-build="beacon"]'),
       flare: card.querySelector('[data-build="flare"]'),
       up: card.querySelector('[data-upgrade]'),
+      target: card.querySelector('[data-target]'),
     };
     const buy = (type) => {
       if (fitTower(state, i, type)) {
@@ -420,6 +440,12 @@ export function mount(root, state, { changed } = {}) {
         notify();
         render();
       } else sound('tap');
+    });
+    refs.target.addEventListener('click', () => {
+      const tw = state.sockets[i]?.tower;
+      if (!tw) return;
+      const next = tw.targeting === 'strong' ? 'first' : 'strong';
+      if (setTargeting(state, i, next)) { sound('tap'); pop(refs.target); notify(); render(); }
     });
     el.cards.appendChild(card);
     return refs;
@@ -541,14 +567,20 @@ export function mount(root, state, { changed } = {}) {
     state.sockets.forEach((sock, i) => {
       const refs = cardRefs[i];
       const tw = sock.tower;
+      const targetMode = tw?.targeting === 'strong' ? 'strong' : 'first';
       refs.status.textContent = tw
-        ? `${TOWERS[tw.type].label} · level ${tw.level} · ${Math.round(TOWERS[tw.type].dmg * Math.pow(TOWERS[tw.type].growth, tw.level - 1))} dmg / ${TOWERS[tw.type].cd}s${TOWERS[tw.type].splash ? ' · splash' : ''}`
+        ? `${TOWERS[tw.type].label} · level ${tw.level} · ${Math.round(TOWERS[tw.type].dmg * Math.pow(TOWERS[tw.type].growth, tw.level - 1))} dmg / ${TOWERS[tw.type].cd}s${TOWERS[tw.type].splash ? ' · splash' : ''} · targets ${targetMode === 'strong' ? 'strongest' : 'first'}`
         : 'Empty — Lamp (fast), Beacon (heavy), or Flare (splash).';
       refs.lamp.disabled = tw?.type === 'lamp' || state.motes < TOWERS.lamp.cost;
       refs.beacon.disabled = tw?.type === 'beacon' || state.motes < TOWERS.beacon.cost;
       refs.flare.disabled = tw?.type === 'flare' || state.motes < TOWERS.flare.cost;
       refs.up.disabled = !tw || tw.level >= MAX_TOWER_LEVEL || state.motes < upgradeCost(tw);
       refs.up.textContent = !tw ? 'Upgrade' : tw.level >= MAX_TOWER_LEVEL ? 'Max level' : `Upgrade ${upgradeCost(tw)}`;
+      refs.target.disabled = !tw;
+      refs.target.textContent = `Target: ${targetMode === 'strong' ? 'Strong' : 'First'}`;
+      refs.target.title = targetMode === 'strong'
+        ? 'Targets the highest-HP moth in range (Beacons still prefer bosses)'
+        : 'Targets the moth closest to the core (Beacons still prefer bosses)';
       const g = socketGroups[i];
       g.style.display = tw ? '' : 'none';
       if (tw) {

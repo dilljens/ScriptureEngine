@@ -28,7 +28,7 @@ Read this before changing a game in `frontend/games/` or adding a new game.
 7. **Test gates:**
    - `node --test` in `../idle-lab` (sim invariants per game)
    - `node --test scripts/games/sim.test.mjs` (env/action contracts + bot/RL determinism)
-   - `npm run test:games` (root): sim tests + Idle Lab Playwright desktop/phone
+   - `npm run test:games` (root): sim tests + Idle Lab Playwright desktop/phone + axe-core a11y scan (`e2e/idle-lab-a11y.spec.ts`)
    - `npm run build --prefix frontend`
    - `node scripts/sim-games.mjs` for a balance report (advisory, not pass/fail)
 8. **Bots & RL are offline balance tools, not shipped code.** Use

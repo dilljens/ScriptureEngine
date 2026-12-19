@@ -336,3 +336,27 @@ app bug.
   `npm run test:unit` 578 pass; `npm run build` pass; `npm run sim:games --no-rl`
   shows value bot top on Swarm and fewer saturated upgrades; sprite `<use>`
   renders in browser (bbox non-zero). No commits made in scriptureengine.
+
+## Second follow-up: Phase 1/2 close-out (2026-12-19)
+
+- Upstream `idle-lab` pushed: `c23c6a3` depth/sprite pass, then `8bc6090c38d793be0d620422cf811e602302b0cf`
+  (factory recycling blueprints, defense First/Strong tower targeting, compact
+  route-duty labels, accessible-name cleanup); `UPSTREAM_REVISION` is `8bc6090`.
+- Host: factory balance env now models blueprints/run-shipped contracts, defense
+  env models targeting actions; `docs/games/PALETTE.md` added; `test:games`
+  includes the new axe-core spec (`frontend/e2e/idle-lab-a11y.spec.ts`);
+  `@axe-core/playwright` added to frontend devDependencies.
+- `axe-config` skill commit `e0bb5558` added `skills/game-making/**` + README/axe.json;
+  skill was also copied into the live `~/.config/opencode/skills/game-making`,
+  `~/.pi/agent/skills/game-making`, and `~/.jcode/skills/game-making` dirs.
+  Unrelated axe-config working changes (herdr/deploy/pi-policy) were left
+  untouched and remain unpushed.
+- Verified: upstream `node --test` 50 pass; `npm run test:games` 9 node + 12
+  Playwright (10 idle-lab + 2 axe a11y) pass; idle-lab WebKit/mobile-WebKit
+  12 pass (including axe); host Vitest 578 pass; Vite build pass; screenshot
+  review desktop+phone after blueprints/targeting/route duties.
+- Remaining: Phase 3 engine gate optional; Phase 4 sprite animation convention /
+  music loop optional; Phase 5 weekly real-iPhone playtest + cadence; Swarm
+  formation stances and defense splitter enemy deferred; long-standing
+  Hebrew Track B/C/D/E + Track G scheduler, recommendation UI, grammar/audio
+  coverage, and stale legacy e2e specs.

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { ENVS, factoryCost, swarmCost, swarmLevel, swarmLifetimeSalvage, defenseUpgradeCost } from './envs.mjs'
+import { ENVS, factoryCost, factoryRate, swarmCost, swarmLevel, swarmLifetimeSalvage, defenseUpgradeCost } from './envs.mjs'
 import { HEURISTIC_BOT_DEFS, doAction } from './bots.mjs'
 import { runEpisode } from './run.mjs'
 import { trainQ, qPolicy, trainCEM, cemPolicy, trainREINFORCE, reinforcePolicy, evalCEM } from './rl.mjs'
@@ -25,6 +25,16 @@ describe('game environments match the simulation contracts', () => {
     assert.equal(doAction(fresh, env, 'doctrine:assay'), true)
     assert.equal(doAction(fresh, env, 'doctrine:haul'), false)
     assert.equal(fresh.doctrine, 'assay')
+    // recycle gate: only after 5 contracts; resets run but keeps blueprint bonus
+    assert.equal(doAction(fresh, env, 'recycle:foundry'), false)
+    fresh.contracts = 5
+    fresh.totals.shipped = 1600
+    fresh.runShipped = 1600
+    assert.equal(doAction(fresh, env, 'recycle:foundry'), true)
+    assert.equal(fresh.blueprints.foundry, 1)
+    assert.equal(fresh.contracts, 0)
+    assert.equal(fresh.levels.tugs, 1)
+    assert.ok(factoryRate(fresh) > factoryRate(env.create()))
   })
 
   it('defense actions use the game tower/upgrade costs and caps', () => {
@@ -54,6 +64,13 @@ describe('game environments match the simulation contracts', () => {
     assert.ok(s2.cleared >= 1)
     assert.equal(s2.mode, 'farm')
     assert.equal(doAction(s2, env, 'push'), true)
+    // tower targeting action toggles first/strong
+    assert.equal(doAction(s, env, 'target:1:strong'), true)
+    assert.equal(s.sockets[1].tower.targeting, 'strong')
+    assert.equal(doAction(s, env, 'target:1:strong'), false)
+    assert.equal(doAction(s, env, 'target:0:strong'), true, 'starter lamp accepts targeting too')
+    s.sockets[0].tower = null
+    assert.equal(doAction(s, env, 'target:0:first'), false, 'empty socket rejects targeting')
   })
 
   it('swarm actions match cost/lifetime-salvage contracts', () => {

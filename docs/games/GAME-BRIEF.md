@@ -38,7 +38,10 @@ it whole and regenerate the game from it.
   +4 hold and +6% sorting yield per level), doctrines (Haul +60% extraction /
   -10% shipment value vs Assay +30% shipment value / -30% furnace speed; the
   better pick depends on whether extraction or processing is the bottleneck),
-  contracts chain.
+  contracts chain, and endless **blueprints**: after Contract 5, recycle the
+  line (resets shop/credits/doctrine/run contracts, keeps lifetime totals) for
+  a permanent Foundry (+12% shipment value/level) or Logistics (+20%
+  extraction/level) blueprint level.
 - **Idle:** full rate offline at 50% for 8 h cap; visible starved/backed-up
   chips.
 - **Art/motion:** dark steel + grid ("salvage deck"), teal/amber/pink stage
@@ -58,7 +61,9 @@ it whole and regenerate the game from it.
 - **Towers:** Lamp (fast, weak vs armored boss), Beacon (heavy, boss
   priority), Flare (splash); max level 5; upgrade cost 18+10×level.
 - **Depth:** tower composition vs enemy waves, farm-vs-push risk, total-info
-  next-wave preview, boss armor rule.
+  next-wave preview, boss armor rule, and per-socket targeting (`First` vs
+  `Strong`; Beacons still prioritize bosses); endless modifiers rotate
+  Swift/Armored/Dense with Beacon armor counter.
 - **Art/motion:** painted forest/trail SVG (host skin), warm lantern glow,
   core pulse/hurt, moths color by HP; hit sparks, damage floaters, core shake.
 - **Audio:** buy/upgrade, push/farm, hit, boss sting, hurt, clear, fail.
