@@ -13,8 +13,26 @@ describe('fadeMask', () => {
   })
 
   it('blends full words and first letters at 50', () => {
-    // Evenly-spread deterministic reveal (same pattern as firstLetterMask)
-    expect(fadeMask(TEXT, 50)).toBe('I the b God c')
+    // Stub RNG () => 0 forces every Fisher-Yates swap with index 0:
+    // [0..4] -> [1,2,3,4,0], taking {1,2} — same count as the old spread.
+    expect(fadeMask(TEXT, 50, () => 0)).toBe('I the beginning G c')
+  })
+
+  it('picks the same words for the same RNG and varies them otherwise', () => {
+    expect(fadeMask(TEXT, 50, () => 0)).toBe(fadeMask(TEXT, 50, () => 0))
+    expect(fadeMask(TEXT, 50, () => 0)).not.toBe(fadeMask(TEXT, 50, () => 0.9999))
+  })
+
+  it('varies which words are revealed across presentations', () => {
+    const seen = new Set()
+    for (let i = 0; i < 200; i++) {
+      firstLetterMask(TEXT, 25).split(' ').forEach((w, idx) => {
+        if (w !== '___') seen.add(idx)
+      })
+    }
+    // 25% of 5 words = 1 revealed per draw; over 200 draws every position
+    // must have been the revealed one at least once.
+    expect(seen).toEqual(new Set([0, 1, 2, 3, 4]))
   })
 
   it('reveals more words as the level rises', () => {

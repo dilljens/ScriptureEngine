@@ -4,6 +4,7 @@ import {
   ANSWER_MODES,
   getChoiceFeedback,
   gradeQuizAnswer,
+  shuffled,
 } from '../lib/quiz-grading'
 
 /**
@@ -34,6 +35,10 @@ export default function HebrewQuizCard({ quizData, onComplete }) {
   const inputRef = useRef(null)
 
   const { question, options, correctAnswer, explanation, category, nodeTitle, questionType, hebrewGlyph } = quizData || {}
+  // Shuffle answer order per card so position can't be memorized. Local
+  // grading resolves against these same options; the server gets label text.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const displayOptions = useMemo(() => shuffled(options ?? []), [quizData])
   const serverIssued = quizData?.question_id != null && quizData?.node_id != null
 
   const isProductionType = ['typing', 'transliteration', 'recall', 'cloze', 'contrast'].includes(questionType)
@@ -76,7 +81,7 @@ export default function HebrewQuizCard({ quizData, onComplete }) {
     })
     // Post the chosen label TEXT, not the index: the server shuffles MC options
     // per request, so an index is meaningless to it. Local UI keeps `selected`.
-    void finishAnswer(isCorrect, options?.[selected] ?? selected, choiceAnswerMode)
+    void finishAnswer(isCorrect, displayOptions?.[selected] ?? selected, choiceAnswerMode)
   }
 
   const finishAnswer = async (localCorrect, answer, answerMode) => {
@@ -116,7 +121,7 @@ export default function HebrewQuizCard({ quizData, onComplete }) {
     : gradeQuizAnswer({
         answer: isChoiceType ? selected : textInput,
         correctAnswer,
-        options,
+        options: displayOptions,
         mode: choiceAnswerMode,
         questionType,
       })
@@ -177,7 +182,7 @@ export default function HebrewQuizCard({ quizData, onComplete }) {
       {isChoiceType && (
         /* Multiple choice / True-False / Letter name — options as buttons */
         <div className="space-y-1.5">
-          {(options || []).map((opt, i) => {
+          {(displayOptions || []).map((opt, i) => {
             let cls = 'w-full text-left px-3 py-2.5 rounded-lg text-sm border transition-all cursor-pointer '
             
             if (!submitted) {
@@ -197,7 +202,7 @@ export default function HebrewQuizCard({ quizData, onComplete }) {
                   answer: selected,
                   optionIndex: i,
                   correctAnswer,
-                  options,
+                  options: displayOptions,
                 })
                 if (feedback.isCorrectOption) {
                 cls += 'border-green-500 bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-200 font-medium'

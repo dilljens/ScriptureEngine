@@ -1,6 +1,7 @@
 /* ScriptureEngine skin for the vendored Idle Lab runtime. Each board keeps
    its original hit geometry and state; the artwork and UI are ours. */
 html, body { touch-action: pan-x pan-y; }
+html { scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
 body {
   --bg: #15181a;
   --surface: #202629;
@@ -13,7 +14,13 @@ body {
 }
 body[data-current-game="defense"] { --bg: #151e18; --surface: #222d24; --accent: #efc780; --display: Georgia, serif; }
 body[data-current-game="swarm"] { --bg: #211d19; --surface: #312a22; --accent: #efc078; --display: Georgia, serif; }
-.lab { width: min(100%, 72rem); }
+.lab { width: min(100%, 72rem); overflow-x: clip; }
+.lab { padding-top: max(1rem, env(safe-area-inset-top)); }
+.lab-header-actions { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; justify-content: flex-end; }
+.lab-sound { min-height: 44px; padding: .4rem .65rem; font-size: .76rem; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--fg); white-space: nowrap; touch-action: manipulation; }
+.lab-sound[aria-pressed="false"] { color: var(--muted); border-style: dashed; }
+.lab-heading { flex-wrap: wrap; }
+.lab-practice-link { display: inline-flex; align-items: center; min-height: 44px; touch-action: manipulation; }
 .lab > p:first-child { font-size: .75rem; }
 .lab > p:first-child a { color: var(--muted); text-underline-offset: .2em; }
 .lab-header { margin: .65rem 0 1.1rem; padding-bottom: .7rem; border-bottom: 1px solid var(--line); }
@@ -53,9 +60,20 @@ body[data-current-game="swarm"] { --bg: #211d19; --surface: #312a22; --accent: #
 .ojf-credits, .ojf-rate, .ojf-buy-cost, .ojf-buf { font-family: ui-monospace, monospace; }
 .ojf-kicker { font-size: .76rem; }
 .ojf-viz { background: url('./salvage-yard.svg') center / 100% 100% no-repeat #171b1b; }
-.ojf-orbit, .ojf-planet, .ojf-ring, .ojf-spin { display: none; }
 .ojf-node > rect:first-child { rx: 3px; fill: #313836; }
-.ojf-stages, .ojf-shop { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+.ojf-stages, .ojf-shop { gap: .35rem; }
+.ojf-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 359px) { .ojf-stages { grid-template-columns: minmax(0, 1fr); } }
+.ojf-shop { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 640px) { .ojf-shop { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.ojf-contract {
+  display: grid; gap: .3rem; padding: .5rem .65rem;
+  border: 1px solid var(--ojf-line); border-radius: 3px; background: #1a1e1b;
+}
+.ojf-contract-name { color: var(--ojf-amber); font-size: .78rem; }
+.ojf-contract-text { color: var(--ojf-muted); font-size: .72rem; font-family: ui-monospace, monospace; }
+.ojf-cbar { height: 6px; }
+.ojf-contract .ojf-fill { background: linear-gradient(90deg, var(--ojf-amber), #f3dcae); }
 .ojf-stage { background: #2d322f; padding: .6rem .65rem; }
 .ojf-stage-top { flex-wrap: wrap; }
 .ojf-chip { white-space: normal; line-height: 1.2; border-radius: 3px; padding: .18rem .3rem; }
@@ -93,8 +111,6 @@ body[data-current-game="swarm"] { --bg: #211d19; --surface: #312a22; --accent: #
   background: url('./mothlight-forest.svg') center / 100% 100% no-repeat #35513e;
   border: 2px solid #927a51; border-radius: 6px; box-shadow: none;
 }
-.mtl-map svg > rect { fill: transparent; }
-.mtl-stars { display: none; }
 .mtl-trail-glow { stroke: #2b3024; stroke-width: 40; }
 .mtl-trail { stroke: #a7895b; stroke-width: 31; stroke-dasharray: none; opacity: 1; }
 .mtl-pad { fill: #27392b; stroke: #eadbb0; stroke-width: 2; }
@@ -114,6 +130,7 @@ body[data-current-game="swarm"] { --bg: #211d19; --surface: #312a22; --accent: #
 .mtl-btn:disabled { filter: saturate(.45); opacity: .8; }
 .mtl-log { min-height: 0; margin-top: .55rem; }
 .mtl-log:empty { display: none; }
+.mtl-preview { color: var(--mtl-muted); font-family: ui-monospace, monospace; font-size: .72rem; margin: .35rem 0 0; line-height: 1.4; }
 
 /* Stick Swarm / Stick War: side-on battlefield and unit command strip. */
 .stick-swarm {
@@ -131,7 +148,6 @@ body[data-current-game="swarm"] { --bg: #211d19; --surface: #312a22; --accent: #
 .stick-swarm .ss-progress { border-color: #8c7152; border-radius: 2px; }
 .stick-swarm .ss-progress i { background: #d38358; }
 .stick-swarm .ss-scene { background: url('./siege-valley.svg') center / 100% 100% no-repeat #777d72; border-color: #a58e6d; border-radius: 4px; }
-.stick-swarm .ss-scene > rect { fill: transparent; }
 .stick-swarm .ss-lane { stroke: #f1d9ad; opacity: .5; }
 .stick-swarm .ss-wall, .stick-swarm .ss-base .ss-tower { fill: #574d40; stroke: #302722; stroke-width: 3; }
 .stick-swarm .ss-base.ss-boss .ss-tower { fill: #624638; }
@@ -140,9 +156,14 @@ body[data-current-game="swarm"] { --bg: #211d19; --surface: #312a22; --accent: #
 .stick-swarm .ss-base.ss-boss.ss-active .ss-tower { fill: #72483d; }
 .stick-swarm .ss-fortlabel, .stick-swarm .ss-num { fill: #f1d9ad; paint-order: stroke fill; stroke: #41342b; stroke-width: 2; }
 .stick-swarm .ss-lanelabel { fill: #f1d9ad; font-size: 13px; }
-.stick-swarm .ss-unit { stroke: #211b18; stroke-width: 3.5; }
-.stick-swarm .ss-unit circle { fill: #241c19; }
-.stick-swarm .ss-unit .ss-shield { fill: #b56d46; fill-opacity: 1; }
+.stick-swarm .ss-unit {
+  stroke: #211b18; stroke-width: 3.5;
+  --ss-head-fill: #241c19;
+  --ss-shield-fill: #b56d46;
+  --ss-shield-opacity: 1;
+  --ss-cape-fill: var(--ss-accent);
+  --ss-blade-stroke: #211b18;
+}
 .stick-swarm .ss-offline:empty { display: none; }
 .stick-swarm .ss-route, .stick-swarm .ss-ups { display: grid; gap: .35rem; }
 .stick-swarm .ss-route { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -152,6 +173,17 @@ body[data-current-game="swarm"] { --bg: #211d19; --surface: #312a22; --accent: #
 }
 .stick-swarm .ss-route button { padding-inline: .2rem; }
 .stick-swarm .ss-route button[aria-pressed='true'] { color: #241b13; background: #dab17a; border-color: #edca90; }
+.stick-swarm .ss-actions { margin: .4rem 0 0; }
+.stick-swarm .ss-rally {
+  background: linear-gradient(#d9b07a, #c18a4d); border: 1px solid #816749; color: #241b13;
+  border-radius: 4px; box-shadow: inset 0 -3px #0003;
+  font: inherit; font-weight: 700; font-size: .82rem; padding: .5rem .6rem;
+}
+.stick-swarm .ss-rally:hover:not(:disabled) { background: linear-gradient(#e2bd8a, #c99455); box-shadow: inset 0 -3px #0003; }
+.stick-swarm .ss-rally:disabled { opacity: .74; background: #5a4b3a; color: #e8d8c2; box-shadow: none; }
+.stick-swarm .ss-rally.ss-rally-on { background: #e7bd84; color: #241b13; opacity: 1; }
+.stick-swarm .ss-captain .ss-cape { fill: var(--ss-accent); stroke: #211b18; stroke-width: 1.4; }
+.stick-swarm .ss-captain .ss-blade { stroke: #f1d9ad; stroke-width: 2; stroke-linecap: round; }
 .stick-swarm .ss-up:hover:not(:disabled) { background: #5c4834; box-shadow: inset 0 -3px #0003; }
 .stick-swarm .ss-up:disabled { opacity: .75; }
 
@@ -162,9 +194,13 @@ body[data-current-game="swarm"] { --bg: #211d19; --surface: #312a22; --accent: #
   .ojf-stage { gap: .25rem; }
   .ojf-shop { grid-column: 1; }
 
-  .mtl-shell { grid-template-columns: minmax(0, 1fr) 15rem; align-items: start; }
+  .mtl-shell { grid-template-columns: minmax(0, 1fr) 16rem; align-items: start; }
   .mtl-head { grid-column: 1 / -1; }
-  .mtl-panel, .mtl-cards { grid-template-columns: minmax(0, 1fr); }
+  .mtl-map { grid-column: 1; grid-row: 2; }
+  .mtl-panel { display: contents; }
+  .mtl-waves { grid-column: 2; grid-row: 2; }
+  .mtl-sockets { grid-column: 1 / -1; grid-row: 3; }
+  .mtl-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
   .stick-swarm .ss-scene { width: min(100%, 55rem); margin-inline: auto; }
 }
@@ -172,17 +208,38 @@ body[data-current-game="swarm"] { --bg: #211d19; --surface: #312a22; --accent: #
   .mtl-panel { grid-template-columns: 1fr; }
   .stick-swarm .ss-ups { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@media (max-width: 500px) {
-  .lab-tabs button { flex-direction: column; gap: .15rem; }
-  .ojf-stage { padding: .45rem .35rem; }
-  .ojf-stage-title, .ojf-buf, .ojf-sub { overflow-wrap: anywhere; }
-  .ojf-stage-title { font-size: .68rem; }
-  .ojf-rate { font-size: .82rem; }
-  .ojf-buy-name, .ojf-buy-cost { font-size: .72rem; }
-  .ojf-buy { padding-inline: .35rem; }
-  .ojf-doc-note { font-size: .7rem; }
-  .mtl-card-actions { display: grid; grid-template-columns: 1fr; gap: .25rem; }
-  .mtl-card-actions button { padding-inline: .25rem; }
-  .stick-swarm .ss-up { padding: .4rem; }
-  .stick-swarm .ss-upname { overflow-wrap: anywhere; }
+@media (max-width: 420px) {
+  .stick-swarm .ss-ups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stick-swarm .ss-upname { overflow-wrap: break-word; word-break: normal; }
 }
+@media (max-width: 500px) {
+  .lab-heading h2 { font-size: clamp(1.5rem, 7.5vw, 3rem); }
+  .lab-tabs button { flex-direction: column; gap: .15rem; }
+  .ojf-stage { padding: .5rem .45rem; }
+  .ojf-stage-title, .ojf-buf, .ojf-sub { overflow-wrap: anywhere; }
+  .ojf-stage-title { font-size: .72rem; }
+  .ojf-rate { font-size: .95rem; }
+  .ojf-buy { padding: .45rem; min-height: 48px; }
+  .ojf-buy-name { font-size: .78rem; }
+  .ojf-buy-cost { font-size: .7rem; }
+  .ojf-doc-note { font-size: .72rem; }
+  .mtl-card-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3rem; }
+  .mtl-card-actions button { padding-inline: .3rem; min-height: 44px; text-align: center; }
+  .stick-swarm .ss-up { padding: .45rem; min-height: 48px; }
+  .stick-swarm .ss-upname { overflow-wrap: break-word; word-break: normal; }
+}
+
+/* Procedural juice layer (effects.mjs): floating numbers, sparks, board shake. */
+.lab-fx, .lab-spark, .lab-float { pointer-events: none; }
+.lab-float {
+  font: 700 14px/1 ui-sans-serif, system-ui, sans-serif;
+  paint-order: stroke fill; stroke: #10151b; stroke-width: 3px; stroke-linejoin: round;
+}
+.is-shaking { animation: lab-shake .22s linear; }
+@keyframes lab-shake {
+  20% { transform: translate(-2px, 1px); }
+  40% { transform: translate(2px, -1px); }
+  60% { transform: translate(-1px, -1px); }
+  80% { transform: translate(1px, 1px); }
+}
+@media (prefers-reduced-motion: reduce) { .is-shaking { animation: none; } }

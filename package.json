@@ -1,5 +1,12 @@
 {
   "dependencies": {
     "playwright": "^1.61.1"
+  },
+  "scripts": {
+    "sim:games": "node scripts/sim-games.mjs",
+    "test:games": "node --test scripts/games/sim.test.mjs && npm run test --prefix frontend -- --project=chromium --project=mobile-chromium idle-lab.spec.ts",
+    "screenshots:games": "node scripts/screenshot-games.mjs",
+    "test:webkitgtk": "python3 scripts/webkitgtk-smoke.py",
+    "test:webkitgtk:touch": "python3 scripts/webkitgtk-smoke.py --real-touch"
   }
 }

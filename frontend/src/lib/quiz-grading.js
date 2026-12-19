@@ -1,4 +1,17 @@
 /**
+ * Fisher-Yates shuffle that never mutates its input. Pass a stub `rand`
+ * for deterministic output in tests; defaults to Math.random.
+ */
+export function shuffled(arr, rand = Math.random) {
+  const out = Array.isArray(arr) ? [...arr] : []
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
+/**
  * Canonical answer semantics shared by interactive quiz cards.
  *
  * Choice answers are indexes into `options`; free-text answers are normalized

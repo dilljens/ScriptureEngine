@@ -2,6 +2,20 @@
  * Hebrew text utilities for the frontend.
  */
 
+/** True when the value carries real Hebrew script (not an ASCII glyph key). */
+export function containsHebrew(text) {
+  return typeof text === 'string' && /[\u0590-\u05FF]/.test(text)
+}
+
+/**
+ * Display form for a Hebrew headword. A lone combining mark (vowel point
+ * with no base letter) renders invisibly, so mount it on a dotted circle.
+ */
+export function displayHebrew(word) {
+  if (typeof word !== 'string' || !word) return ''
+  return /^[\u0591-\u05C7]+$/.test(word) ? `◌${word}` : word
+}
+
 /**
  * Navigate to a verse by dispatching a scripture-navigate event.
  * This is handled by App.jsx globally.

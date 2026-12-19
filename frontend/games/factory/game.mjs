@@ -1,4 +1,6 @@
 // Orbital Junkyard — a small idle factory. No deps, no timers, no globals.
+import { sound, floatText, burst, shake, pop } from '../effects.mjs';
+
 export const TITLE = 'Orbital Junkyard';
 
 const STEP = 0.25;
@@ -10,17 +12,43 @@ const STARTER = 15;
 const DOCTRINE_UNLOCK = 60;
 const STUDY_GRANT = 8;
 
-const BASE = { tug: 0.5, sorter: 0.9, yield: 0.7, furnace: 0.55, value: 2 };
+const BASE = { tug: 0.5, sorter: 0.9, yield: 0.7, binsYield: 0.06, furnace: 0.55, value: 2 };
 
 const UPGRADES = {
   tugs: { name: 'Tug fleet', base: 18, blurb: '+0.5 scrap/s extraction' },
   sorter: { name: 'Sorting rig', base: 30, blurb: '+0.9 scrap/s through sorting' },
   processor: { name: 'Furnace line', base: 45, blurb: '+0.55 parts/s shipped' },
+  bins: { name: 'Cargo bays', base: 26, blurb: '+4 scrap/parts hold, +6% sorting yield' },
 };
 
+// Delivery contracts: cumulative shipped goals that pay a bonus and give the
+// next few minutes a target. After the fixed chain, the goals keep scaling.
+const CONTRACTS = [
+  { goal: 20, reward: 25 },
+  { goal: 75, reward: 70 },
+  { goal: 220, reward: 190 },
+  { goal: 600, reward: 520 },
+  { goal: 1600, reward: 1400 },
+];
+
+export function contractAt(index) {
+  if (index < CONTRACTS.length) return CONTRACTS[index];
+  const step = index - CONTRACTS.length + 1;
+  const goal = Math.round(CONTRACTS[CONTRACTS.length - 1].goal * Math.pow(2.6, step));
+  return { goal, reward: Math.round(goal * 1.2) };
+}
+
+function levelOf(state, kind) {
+  const level = state.levels?.[kind];
+  return Number.isFinite(level) ? level : 1;
+}
+
 const DOCTRINES = {
-  haul: { name: 'Haul Union', blurb: '+50% extraction, -10% shipment value', extract: 1.5, value: 0.9 },
-  assay: { name: 'Assay Guild', blurb: '+60% shipment value, -15% extraction', extract: 0.85, value: 1.6 },
+  // Haul boosts raw intake but takes a value haircut; Assay pays more per part
+  // but its careful grading slows the furnace line. Both land near parity on a
+  // balanced economy and win on their own bottleneck-heavy builds.
+  haul: { name: 'Haul Union', blurb: '+60% extraction, -10% shipment value', extract: 1.6, value: 0.9, ship: 1 },
+  assay: { name: 'Assay Guild', blurb: '+30% shipment value, -30% furnace speed', extract: 1, value: 1.3, ship: 0.7 },
 };
 
 function create() {
@@ -30,8 +58,9 @@ function create() {
     time: 0,
     raw: 0,
     sorted: 0,
-    levels: { tugs: 1, sorter: 1, processor: 1 },
+    levels: { tugs: 1, sorter: 1, processor: 1, bins: 1 },
     doctrine: null,
+    contracts: 0,
     totals: { gathered: 0, sorted: 0, shipped: 0, credits: 0 },
     flow: { gather: 0, sort: 0, ship: 0 },
     acc: 0,
@@ -39,11 +68,15 @@ function create() {
 }
 
 function doctrineOf(state) {
-  return (state.doctrine && DOCTRINES[state.doctrine]) || { extract: 1, value: 1 };
+  return (state.doctrine && DOCTRINES[state.doctrine]) || { extract: 1, value: 1, ship: 1 };
 }
 
 function caps(state) {
-  return { raw: 10 + 2 * state.levels.tugs, sorted: 8 + 1.5 * state.levels.sorter };
+  const bays = Math.max(1, levelOf(state, 'bins'));
+  return {
+    raw: 10 + 2 * state.levels.tugs + 4 * (bays - 1),
+    sorted: 8 + 1.5 * state.levels.sorter + 4 * (bays - 1),
+  };
 }
 
 function capacity(state) {
@@ -51,9 +84,9 @@ function capacity(state) {
   return {
     gather: BASE.tug * state.levels.tugs * d.extract,
     sort: BASE.sorter * state.levels.sorter,
-    ship: BASE.furnace * state.levels.processor,
+    ship: BASE.furnace * state.levels.processor * d.ship,
     value: BASE.value * d.value,
-    yield: BASE.yield,
+    yield: BASE.yield + BASE.binsYield * (levelOf(state, 'bins') - 1),
   };
 }
 
@@ -86,6 +119,16 @@ function step(s, dt, cap, box) {
   s.flow.gather += (gathered / dt - s.flow.gather) * EMA;
   s.flow.sort += (made / dt - s.flow.sort) * EMA;
   s.flow.ship += (shipped / dt - s.flow.ship) * EMA;
+
+  let done = s.contracts ?? 0;
+  while (done < 1000) {
+    const contract = contractAt(done);
+    if (s.totals.shipped + 1e-9 < contract.goal) break;
+    s.credits += contract.reward;
+    s.totals.credits += contract.reward;
+    done += 1;
+  }
+  s.contracts = done;
 }
 
 function advance(state, seconds, { offline = false } = {}) {
@@ -109,7 +152,7 @@ function advance(state, seconds, { offline = false } = {}) {
 function upgrade(state, kind) {
   const def = UPGRADES[kind];
   if (!def) return { ok: false, reason: 'unknown upgrade' };
-  const level = state.levels[kind];
+  const level = levelOf(state, kind);
   const cost = costOf(kind, level);
   if (state.credits + 1e-9 < cost) return { ok: false, reason: 'insufficient credits', cost };
   state.credits -= cost;
@@ -146,9 +189,6 @@ const SVG_MARKUP = `
     <linearGradient id="ojf-panel" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#232c49"/><stop offset="1" stop-color="#141a2e"/>
     </linearGradient>
-    <radialGradient id="ojf-planet" cx="0.35" cy="0.3" r="0.9">
-      <stop offset="0" stop-color="#ffd88a"/><stop offset="0.5" stop-color="#ff9b5c"/><stop offset="1" stop-color="#a84567"/>
-    </radialGradient>
     <linearGradient id="ojf-pipe-teal" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#5eead4" stop-opacity="0.2"/><stop offset="1" stop-color="#5eead4"/>
     </linearGradient>
@@ -156,18 +196,6 @@ const SVG_MARKUP = `
       <stop offset="0" stop-color="#ffc266" stop-opacity="0.2"/><stop offset="1" stop-color="#ff7aa8"/>
     </linearGradient>
   </defs>
-  <ellipse class="ojf-orbit" cx="350" cy="112" rx="312" ry="82"/>
-  <ellipse class="ojf-orbit ojf-orbit--inner" cx="350" cy="112" rx="252" ry="52"/>
-  <circle class="ojf-planet" cx="640" cy="186" r="66" fill="url(#ojf-planet)"/>
-  <ellipse class="ojf-ring" cx="640" cy="186" rx="98" ry="20"/>
-  <g class="ojf-spin">
-    <circle cx="78" cy="64" r="3.5" fill="#5eead4"/>
-    <circle cx="112" cy="154" r="2.5" fill="#ffc266"/>
-    <circle cx="606" cy="46" r="3" fill="#ff7aa8"/>
-    <circle cx="558" cy="170" r="2" fill="#9fb8ff"/>
-    <path d="M166 46 l7 4 v8 l-7 4 -7-4 v-8 z" fill="#9fb8ff" opacity=".8"/>
-    <path d="M676 84 l6 3 v7 l-6 3 -6-3 v-7 z" fill="#5eead4" opacity=".7"/>
-  </g>
   <g class="ojf-node ojf-node--gather">
     <rect x="150" y="78" width="110" height="70" rx="14" fill="url(#ojf-panel)" stroke="#5eead4" stroke-opacity=".6"/>
     <path d="M178 106 h24 m-8-8 8 8 -8 8" stroke="#5eead4" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
@@ -254,6 +282,16 @@ function mount(root, state, { changed } = {}) {
 
   const viz = h(doc, 'div', 'ojf-viz');
   viz.innerHTML = SVG_MARKUP;
+  const svg = typeof viz.querySelector === 'function' ? viz.querySelector('svg') : null;
+
+  const contractBox = h(doc, 'section', 'ojf-contract');
+  contractBox.setAttribute('aria-label', 'Delivery contract');
+  const contractTitle = h(doc, 'p', 'ojf-contract-name', '');
+  const contractText = h(doc, 'p', 'ojf-contract-text', '');
+  const contractBar = h(doc, 'div', 'ojf-bar ojf-cbar');
+  const contractFill = h(doc, 'i', 'ojf-fill');
+  contractBar.append(contractFill);
+  contractBox.append(contractTitle, contractText, contractBar);
 
   const grid = h(doc, 'section', 'ojf-stages');
   grid.setAttribute('aria-label', 'Production stages');
@@ -286,9 +324,15 @@ function mount(root, state, { changed } = {}) {
     btn.append(name, cost);
     btn.addEventListener('click', () => {
       const r = upgrade(state, kind);
-      status.text = r.ok
-        ? `${UPGRADES[kind].name} now level ${r.level}. ${UPGRADES[kind].blurb}.`
-        : `Need ${fmt(r.cost)} credits for ${UPGRADES[kind].name}.`;
+      if (r.ok) {
+        status.text = `${UPGRADES[kind].name} now level ${r.level}. ${UPGRADES[kind].blurb}.`;
+        sound('buy');
+        pop(btn);
+        if (svg) floatText(svg, 355, 66, `-${fmt(r.cost)}`, { color: '#eac081', size: 14 });
+      } else {
+        status.text = `Need ${fmt(r.cost)} credits for ${UPGRADES[kind].name}.`;
+        sound('tap');
+      }
       notify();
       render();
     });
@@ -310,6 +354,11 @@ function mount(root, state, { changed } = {}) {
     btn.addEventListener('click', () => {
       const r = chooseDoctrine(state, id);
       status.text = r.ok ? `${def.name} selected. ${def.blurb}.` : `Doctrine unavailable: ${r.reason}.`;
+      if (r.ok) {
+        sound('upgrade');
+        pop(btn);
+        if (svg) burst(svg, 355, 100, { color: '#eac081', count: 8, spread: 36 });
+      } else sound('tap');
       notify();
       render();
     });
@@ -318,7 +367,9 @@ function mount(root, state, { changed } = {}) {
   }
   docBox.append(docHead, docGrid);
 
-  root.append(head, viz, grid, shop, docBox, statusEl);
+  root.append(head, viz, contractBox, grid, shop, docBox, statusEl);
+
+  let prevContracts = state.contracts ?? 0;
 
   function render() {
     const box = caps(state);
@@ -327,6 +378,15 @@ function mount(root, state, { changed } = {}) {
 
     creditsEl.textContent = fmt(state.credits);
     lifeEl.textContent = `shipped ${fmt(state.totals.shipped)} · earned ${fmt(state.totals.credits)}`;
+
+    const contracts = state.contracts ?? 0;
+    const contract = contractAt(contracts);
+    const previousGoal = contracts > 0 ? contractAt(contracts - 1).goal : 0;
+    const contractProgress = Math.max(0, Math.min(1,
+      (state.totals.shipped - previousGoal) / Math.max(1, contract.goal - previousGoal)));
+    contractTitle.textContent = `Contract ${contracts + 1} · deliver ${fmt(contract.goal)} parts`;
+    contractText.textContent = `${fmt(state.totals.shipped)} shipped · +${fmt(contract.reward)} credits`;
+    contractFill.style.width = (contractProgress * 100).toFixed(1) + '%';
 
     const actual = { gather: state.flow.gather, sort: state.flow.sort, ship: state.flow.ship };
     const shown = {
@@ -360,10 +420,11 @@ function mount(root, state, { changed } = {}) {
 
     for (const kind of Object.keys(UPGRADES)) {
       const { btn, cost } = buyEls[kind];
-      const price = costOf(kind, state.levels[kind]);
-      cost.textContent = `Lv ${state.levels[kind]} · ${fmt(price)} credits`;
+      const level = levelOf(state, kind);
+      const price = costOf(kind, level);
+      cost.textContent = `Lv ${level} · ${fmt(price)} credits`;
       btn.disabled = state.credits + 1e-9 < price;
-      btn.setAttribute('aria-label', `${UPGRADES[kind].name}, level ${state.levels[kind]}, costs ${price} credits`);
+      btn.setAttribute('aria-label', `${UPGRADES[kind].name}, level ${level}, costs ${price} credits`);
     }
 
     const locked = state.credits + 1e-9 < DOCTRINE_UNLOCK;
@@ -377,6 +438,21 @@ function mount(root, state, { changed } = {}) {
       btn.disabled = Boolean(state.doctrine) || locked;
       btn.setAttribute('data-chosen', state.doctrine === id ? 'true' : 'false');
     }
+
+    if (contracts > prevContracts) {
+      let reward = 0;
+      for (let i = prevContracts; i < contracts; i++) reward += contractAt(i).reward;
+      status.text = contracts === 1 && reward > 0
+        ? `Contract delivered (+${fmt(reward)} credits bonus).`
+        : `${contracts} contracts delivered (+${fmt(reward)} credits).`;
+      sound('contract');
+      pop(creditsEl);
+      if (svg) {
+        burst(svg, 505, 104, { color: '#ffcf7a', count: 10, spread: 44 });
+        floatText(svg, 505, 78, `+${fmt(reward)} cr`, { color: '#ffcf7a', size: 16 });
+      }
+    }
+    prevContracts = contracts;
 
     statusEl.textContent = status.text;
   }
@@ -394,6 +470,7 @@ export const game = {
   rewardStudy,
   upgrade,
   chooseDoctrine,
+  contractAt,
   capacity,
   caps,
 };

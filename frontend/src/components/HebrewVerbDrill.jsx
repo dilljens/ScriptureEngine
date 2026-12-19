@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { ScriptureMarkdown } from '../lib/scripture-markdown'
+import HebrewCardVisual from './HebrewCardVisual'
 import HebrewKeyboard from './HebrewKeyboard'
 import { reportIdleAnswer } from './HebrewIdleBar'
 
@@ -186,6 +187,14 @@ export default function HebrewVerbDrill({ onNavigate }) {
           <div className="text-sm leading-relaxed text-neutral-800 dark:text-neutral-200 mb-4">
             <ScriptureMarkdown>{current.question || ''}</ScriptureMarkdown>
           </div>
+          {/* The lesson's own inflected example — attached server-side only
+              when the drill's answer is English, so it illustrates without
+              leaking. Gives every verb drill card Hebrew. */}
+          {current.hebrew_example && (
+            <p lang="he" dir="rtl" className="mb-4 rounded-lg bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900 px-3 py-2 text-right text-xl leading-relaxed font-hebrew-biblical">
+              {current.hebrew_example}
+            </p>
+          )}
 
           {/* Options */}
           {!isOpen && (
@@ -268,6 +277,7 @@ export default function HebrewVerbDrill({ onNavigate }) {
                   <ScriptureMarkdown>{current.explanation}</ScriptureMarkdown>
                 </div>
               )}
+              {!grading && <HebrewCardVisual nodeId={current.node_id} allowLookup={false} />}
               <button onClick={handleNext}
                 className="mt-3 w-full py-2.5 rounded-lg text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer transition-colors">
                 {qIdx + 1 < drills.length ? 'Next Question →' : 'See Results'}

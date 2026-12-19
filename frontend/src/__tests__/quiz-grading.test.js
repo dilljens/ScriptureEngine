@@ -7,6 +7,7 @@ import {
   answerModeForQuestion,
   getChoiceFeedback,
   gradeQuizAnswer,
+  shuffled,
 } from '../lib/quiz-grading'
 
 describe('canonical quiz grading', () => {
@@ -125,5 +126,26 @@ describe('cloze proclitic tolerance (verse blanks)', () => {
     expect(gradeQuizAnswer({
       answer: 'חנה', correctAnswer: 'ולחנה',
     })).toBe(false)
+  })
+})
+
+describe('shuffled presentation order', () => {
+  it('keeps every option exactly once', () => {
+    const options = ['Aleph', 'Bet', 'Gimel', 'Dalet']
+    for (let i = 0; i < 20; i++) {
+      expect([...shuffled(options)].sort()).toEqual([...options].sort())
+    }
+  })
+
+  it('is deterministic for the same stub and varies across seeds', () => {
+    const options = ['a', 'b', 'c', 'd']
+    expect(shuffled(options, () => 0)).toEqual(shuffled(options, () => 0))
+    expect(shuffled(options, () => 0)).not.toEqual(shuffled(options, () => 0.9999))
+  })
+
+  it('does not mutate its input', () => {
+    const options = Object.freeze(['a', 'b', 'c'])
+    expect(() => shuffled(options)).not.toThrow()
+    expect(options).toEqual(['a', 'b', 'c'])
   })
 })

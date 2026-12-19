@@ -4,6 +4,11 @@
   --ss-line: #b9cabd;
   --ss-accent: #b5542e;
   --ss-moss: #3d6248;
+  --ss-head-fill: #241c19;
+  --ss-shield-fill: #8fb0a0;
+  --ss-shield-opacity: 0.55;
+  --ss-cape-fill: var(--ss-accent);
+  --ss-blade-stroke: var(--ss-ink);
   box-sizing: border-box;
   max-width: 1080px;
   margin: 0 auto;
@@ -43,7 +48,11 @@
 }
 .stick-swarm .ss-scene {
   display: block; width: 100%; height: auto; aspect-ratio: 1000 / 400;
-  background: #fbf8ec; border: 1.5px solid var(--ss-ink); border-radius: 8px;
+  background:
+    linear-gradient(rgba(185, 202, 189, 0.55) 1px, transparent 1px) 0 0 / 20px 20px,
+    linear-gradient(90deg, rgba(185, 202, 189, 0.55) 1px, transparent 1px) 0 0 / 20px 20px,
+    #fbf8ec;
+  border: 1.5px solid var(--ss-ink); border-radius: 8px;
   touch-action: manipulation;
 }
 .stick-swarm .ss-lane { stroke: #9fb6a6; stroke-width: 1.4; stroke-dasharray: 7 7; }
@@ -64,8 +73,8 @@
 .stick-swarm .ss-base.ss-boss .ss-tower { fill: #e9dfc9; }
 .stick-swarm .ss-base.ss-boss.ss-active .ss-tower { fill: #f0d6c0; }
 .stick-swarm .ss-unit { stroke: var(--ss-ink); stroke-width: 1.9; stroke-linecap: round; fill: none; }
-.stick-swarm .ss-unit .ss-shield { fill: #8fb0a0; fill-opacity: 0.55; stroke-width: 1.6; }
 .stick-swarm .ss-unit .ss-body { animation: ss-bob 0.45s ease-in-out infinite alternate; }
+.stick-swarm .lab-sprites { position: absolute; width: 0; height: 0; overflow: hidden; }
 .stick-swarm .ss-unit:nth-child(3n) .ss-body { animation-delay: -0.15s; }
 .stick-swarm .ss-unit:nth-child(3n + 1) .ss-body { animation-delay: -0.3s; }
 @keyframes ss-bob { from { transform: translateY(0); } to { transform: translateY(-2px); } }
@@ -103,3 +112,26 @@
     animation: none !important; transition: none !important;
   }
 }
+
+.stick-swarm .ss-actions { display: flex; gap: 8px; margin: 8px 0 0; }
+.stick-swarm .ss-rally {
+  flex: 1 1 100%;
+  font: inherit;
+  font-weight: 750;
+  font-size: .84rem;
+  letter-spacing: .04em;
+  color: var(--ss-ink);
+  background: linear-gradient(180deg, #f7d9a8, #e8b16e);
+  border: 1.5px solid var(--ss-ink);
+  border-radius: 8px;
+  box-shadow: 2px 2px 0 rgba(35, 48, 41, .18);
+  cursor: pointer;
+  transition: transform .08s ease, box-shadow .08s ease, background .12s ease;
+}
+.stick-swarm .ss-rally:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 rgba(35, 48, 41, .2); }
+.stick-swarm .ss-rally:active:not(:disabled) { transform: translate(1px, 1px); box-shadow: 1px 1px 0 rgba(35, 48, 41, .2); }
+.stick-swarm .ss-rally:disabled { cursor: default; opacity: .62; background: #efe4cf; box-shadow: none; }
+.stick-swarm .ss-rally.ss-rally-on { background: linear-gradient(180deg, #ffcf8a, #f2a45c); opacity: 1; }
+.stick-swarm .ss-unit .ss-guard { font-size: 9px; font-weight: 700; letter-spacing: .04em; }
+.stick-swarm .ss-guard { fill: var(--ss-accent); }
+.stick-swarm .ss-base:not(.ss-active) .ss-guard { opacity: .45; }

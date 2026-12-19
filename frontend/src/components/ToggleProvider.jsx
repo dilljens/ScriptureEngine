@@ -143,7 +143,7 @@ function ToggleRow({ def, on, onToggle }) {
 
 /* ── Layers popover ── */
 export function LayersPopover({ open, onClose, poetryMode, setPoetryMode, buttonRef }) {
-  const { toggles, dispatch, searchWorks, setSearchWorks, searchLayers, setSearchLayers, searchLang, setSearchLang, displayLang, setDisplayLang, showTranslit, setShowTranslit, showEnglish, setShowEnglish, bibleVersion, setBibleVersion, enabledTools, setEnabledTools, searchScopes, setSearchScopes, coreCanonOnly, applyCoreCanonOnly } = useToggles()
+  const { toggles, dispatch, searchWorks, setSearchWorks, searchLayers, setSearchLayers, searchLang, setSearchLang, displayLang, setDisplayLang, showTranslit, setShowTranslit, showEnglish, setShowEnglish, bibleVersion, setBibleVersion, enabledTools, setEnabledTools, searchScopes, setSearchScopes, coreCanonOnly, applyCoreCanonOnly, translitScheme, setTranslitScheme, hebrewDisplayMode, setHebrewDisplayMode } = useToggles()
   const popoverRef = useRef(null)
 
   // Click outside + Escape
@@ -151,8 +151,11 @@ export function LayersPopover({ open, onClose, poetryMode, setPoetryMode, button
     if (!open) return
     function handleKey(e) { if (e.key === 'Escape') onClose() }
     function handleClick(e) {
-      if (popoverRef.current && !popoverRef.current.contains(e.target) &&
-          buttonRef?.current && !buttonRef.current.contains(e.target)) {
+      // buttonRef is optional: the Layers trigger is not always mounted (it
+      // lives in the desktop Menu / phone More drawer, both of which unmount
+      // after opening). Never gate outside-close on that ref existing.
+      const inButton = Boolean(buttonRef?.current?.contains?.(e.target))
+      if (popoverRef.current && !popoverRef.current.contains(e.target) && !inButton) {
         onClose()
       }
     }

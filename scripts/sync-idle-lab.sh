@@ -9,7 +9,7 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 
 git -C "$source_repo" archive "$rev" -- \
-    index.html app.mjs lab.mjs biblical-hebrew.mjs style.css \
+    index.html app.mjs lab.mjs biblical-hebrew.mjs style.css effects.mjs sprites.mjs \
     factory/game.{mjs,css} defense/game.{mjs,css} reverse-defense/game.{mjs,css} \
     | tar -xf - -C "$stage"
 

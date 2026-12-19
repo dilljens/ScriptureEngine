@@ -9,6 +9,10 @@
  *   none          — reference only, pure recall
  * (mirrors web/routes/memorize.py)
  *
+ * Which words are revealed is RANDOM per presentation (same count every
+ * time, so the hint level — and therefore the FSRS rating cap — is
+ * unchanged). Pass a stub `rand` in tests for deterministic output.
+ *
  * Hidden words render as ___ so positions are preserved.
  * Revealed words show just their first letter (classic first-letter drill).
  */
@@ -29,29 +33,37 @@ function firstLetterOf(word) {
   return m ? m[0] : (word || '')[0] || ''
 }
 
-/** Evenly-spread deterministic reveal of pct% of words. */
-export function firstLetterMask(text, pct) {
+/** Fisher-Yates: pick k distinct indices out of n using rand. */
+export function pickIndices(n, k, rand = Math.random) {
+  const count = Math.max(0, Math.min(n, k))
+  const idx = Array.from({ length: n }, (_, i) => i)
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1))
+    ;[idx[i], idx[j]] = [idx[j], idx[i]]
+  }
+  return new Set(idx.slice(0, count))
+}
+
+/** Random reveal of pct% of words (same count as the old even spread). */
+export function firstLetterMask(text, pct, rand = Math.random) {
   if (!text) return ''
   const words = text.split(/\s+/).filter(Boolean)
   if (pct >= 100) return words.map(firstLetterOf).join(' ')
   if (pct <= 0) return ''
-  return words.map((w, i) => {
-    const reveal = Math.floor(((i + 1) * pct) / 100) > Math.floor((i * pct) / 100)
-    return reveal ? firstLetterOf(w) : '___'
-  }).join(' ')
+  const shown = pickIndices(words.length, Math.floor(words.length * pct / 100), rand)
+  return words.map((w, i) => (shown.has(i) ? firstLetterOf(w) : '___')).join(' ')
 }
 
-/** Fade mask: pct% of words shown in FULL (evenly spread, deterministic),
- *  the rest as first letters. 100 ≈ full text, 0 ≈ first-letters-only. */
-export function fadeMask(text, pct) {
+/** Fade mask: pct% of words shown in FULL (random subset, same count as the
+ *  old evenly-spread pattern), the rest as first letters.
+ *  100 ≈ full text, 0 ≈ first-letters-only. */
+export function fadeMask(text, pct, rand = Math.random) {
   if (!text) return ''
   const words = text.split(/\s+/).filter(Boolean)
   if (pct >= 100) return text
   if (pct <= 0) return words.map(firstLetterOf).join(' ')
-  return words.map((w, i) => {
-    const full = Math.floor(((i + 1) * pct) / 100) > Math.floor((i * pct) / 100)
-    return full ? w : firstLetterOf(w)
-  }).join(' ')
+  const full = pickIndices(words.length, Math.floor(words.length * pct / 100), rand)
+  return words.map((w, i) => (full.has(i) ? w : firstLetterOf(w))).join(' ')
 }
 
 /** Human-readable note about how the current preview caps the rating. */

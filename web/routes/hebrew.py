@@ -2345,7 +2345,7 @@ def get_hebrew_curriculum(
             "source": n['source'],
             "prerequisite_count": n['prereq_count'], "dependent_count": n['dependent_count'],
             "prerequisites": prereq_list, "unlocked": all_mastered, "has_content": bool(n['has_content']),
-            "hebrew": lesson.get("hebrew") or lesson.get("glyph") or "",
+            "hebrew": _hebrew_headword(lesson.get("hebrew") or lesson.get("glyph") or ""),
             "transliteration": lesson.get("transliteration") or "",
             "gloss": lesson.get("gloss") or "",
             "language": lesson.get("language") or "hebrew",
@@ -2621,25 +2621,36 @@ def get_hebrew_practice(node_id: str):
     # Hebrew stimulus for the node — used for word-audio playback on practice cards
     node_hebrew = conn.execute("SELECT id FROM hebrew_nodes WHERE id=?", (node_id,)).fetchone()
     lesson = conn.execute("SELECT content_json FROM hebrew_lessons WHERE node_id=?", (node_id,)).fetchone()
-    conn.close()
     heb_word = ""
     if lesson:
         try:
             c = json.loads(lesson["content_json"])
-            heb_word = c.get("hebrew") or c.get("glyph") or ""
+            heb_word = _hebrew_headword(c.get("hebrew") or c.get("glyph") or "")
         except (TypeError, json.JSONDecodeError):
             heb_word = ""
     result = []
+    ctx_cache: dict = {}
     for item in items:
         try:
             item_options = json.loads(item['options_json']) if item['options_json'] else []
         except (TypeError, json.JSONDecodeError):
             item_options = []
+        blob = (item['question_text'] or '') + ' ' + ' '.join(
+            str(o) for o in (item_options if isinstance(item_options, list) else []))
+        hebrew_context = ""
+        if not _is_hebrew_script(blob) and not _is_hebrew_script(item['correct_answer']):
+            if node_id == "transliteration_guide":
+                hebrew_context = _transliteration_cited_hebrew(item['question_text'], blob)
+            elif node_id.startswith("read_"):
+                hebrew_context = _reading_verse_context(conn, node_id, item['question_text'])
+            else:
+                hebrew_context = _node_hebrew_context(conn, node_id, ctx_cache)
         result.append({
             "id": item['id'], "question_type": item['question_type'],
             "question_text": item['question_text'], "options_json": _public_options_json(item['options_json']),
             "explanation": item['explanation'] or '',
             "difficulty": item['difficulty'],
+            "hebrew_context": hebrew_context,
             "answer_mode": ANSWER_MODE_CHOICE_INDEX
             if item['question_type'] in HEBREW_CHOICE_TYPES and item_options
             else ANSWER_MODE_FREE_TEXT,
@@ -2649,10 +2660,11 @@ def get_hebrew_practice(node_id: str):
             "hebrew_word": heb_word or None,
         })
     random.shuffle(result)
+    conn.close()
     return {"ok": True, "data": {"items": result, "total": len(result)}}
 
 
-def _practice_to_quiz_question(item, node):
+def _practice_to_quiz_question(item, node, conn=None, ctx_cache=None):
     """Convert a hebrew_practice_items row to the /hebrew/quiz question shape."""
     try:
         opts = _public_options(json.loads(item["options_json"]) if item["options_json"] else [])
@@ -2670,6 +2682,7 @@ def _practice_to_quiz_question(item, node):
         "category": node["category"],
         "difficulty": item["difficulty"] or 0.5,
         "node_title": node["title"],
+        "hebrew_context": "",
     }
     if item["question_type"] == "dictation":
         # Verse dictation (gloss-cued, question carries the verse ref):
@@ -2686,6 +2699,19 @@ def _practice_to_quiz_question(item, node):
             q["audio_url"] = f"/api/v1/audio/play/{m.group(1)}"
         else:
             q["audio_url"] = f"/api/v1/audio/word/{node['id']}"
+    if conn is not None and not _is_hebrew_script(
+            (q.get("question") or "") + " " + " ".join(q.get("options") or [])) \
+            and not _is_hebrew_script(item["correct_answer"]):
+        try:
+            if node["id"] == "transliteration_guide":
+                q["hebrew_context"] = _transliteration_cited_hebrew(
+                    q.get("question") or "", " ".join(q.get("options") or []))
+            elif node["id"].startswith("read_"):
+                q["hebrew_context"] = _reading_verse_context(conn, node["id"], q.get("question") or "")
+            else:
+                q["hebrew_context"] = _node_hebrew_context(conn, node["id"], ctx_cache)
+        except (IndexError, KeyError, TypeError):
+            pass
     return q
 
 
@@ -2739,6 +2765,247 @@ def _distractor_pool(conn, node_id, correct, limit=12, want_hebrew=None):
 def _is_hebrew_script(s):
     """True when the answer is Hebrew-script (glyph options stay glyph-only)."""
     return bool(s) and bool(re.search(r"[\u0590-\u05FF]", str(s)))
+
+
+def _hebrew_headword(value):
+    """Lesson headword, but only when it is real Hebrew script.
+
+    Several lessons store ASCII catalog keys in `glyph` ('qal_pf',
+    'prep_ind', 'final', 'CV', ...). Surfacing those as `hebrew` puts fake
+    Hebrew on cards and audio lookups, so they are filtered to "".
+    """
+    return value if _is_hebrew_script(value) else ""
+
+
+_HEBREW_RUN_RE = re.compile(r"[\u0590-\u05FF][\u0590-\u05FF \u200d\u200c/\-]{0,80}")
+
+
+def _first_hebrew_run(text, limit=120):
+    """First meaningful Hebrew-script run in free text (a lesson's own example).
+
+    Skips lone marks and single-letter fragments ('ה־' from '(has ה־)') in
+    favour of the first run with a real Hebrew letter in it.
+    """
+    if not text:
+        return ""
+    for m in _HEBREW_RUN_RE.finditer(text):
+        run = m.group(0).strip()
+        # A run ending in maqaf/slash is a severed prefix ('ה־' from
+        # '(has ה־)') — not a usable example. Suffix fragments ('־ִים')
+        # and whole words are fine.
+        if (len(run) >= 2 and re.search(r"[\u05D0-\u05EA]", run)
+                and run[-1] not in "\u05BE/-"):
+            return run[:limit]
+    return ""
+
+
+_READ_NODE_RE = re.compile(r"^read_([a-z0-9]+?)(\d+)$")
+_BOOK_ALIASES = {
+    "genesis": "gen", "gen": "gen", "exodus": "exo", "exo": "exo",
+    "leviticus": "lev", "lev": "lev", "numbers": "num", "num": "num",
+    "deuteronomy": "deu", "deut": "deu", "joshua": "josh", "josh": "josh",
+    "judges": "judg", "judg": "judg", "ruth": "ruth",
+    "samuel": None, "kings": None, "chronicles": None,
+    "ezra": "ezra", "nehemiah": "neh", "neh": "neh",
+    "esther": "esth", "job": "job", "psalm": "psa", "psalms": "psa",
+    "psa": "psa", "proverbs": "prov", "prov": "prov",
+    "ecclesiastes": "eccl", "eccl": "eccl", "song": "song",
+    "isaiah": "isa", "isa": "isa", "jeremiah": "jer", "jer": "jer",
+    "lamentations": "lam", "ezekiel": "ezek", "ezek": "ezek",
+    "daniel": "dan", "dan": "dan", "hosea": "hos", "hos": "hos",
+    "joel": "joel", "amos": "amos", "obadiah": "obad",
+    "jonah": "jonah", "micah": "micah", "nahum": "nahum",
+    "habakkuk": "hab", "hab": "hab", "zephaniah": "zeph",
+    "haggai": "hag", "hag": "hag", "zechariah": "zech",
+    "malachi": "mal",
+}
+
+# The transliteration scheme lesson cites Latin forms of two paradigm words;
+# pairing each with its Hebrew lets the card show both sides of the scheme.
+_CITED_LATIN_HEBREW = {
+    "katav": "כָּתַב",
+    "breshit": "בְּרֵאשִׁית", "bereshit": "בְּרֵאשִׁית",
+}
+
+# Letter names → the letter itself. Only used for transliteration_scheme
+# questions that discuss letters by name: showing כ ק alongside
+# "kaf (k) vs qof (q)" illustrates without picking the right pair.
+_LETTER_NAMES = {
+    "aleph": "א", "bet": "ב", "vet": "ב", "gimel": "ג",
+    "dalet": "ד", "he": "ה", "vav": "ו", "zayin": "ז",
+    "het": "ח", "tet": "ט", "yod": "י", "kaf": "כ",
+    "lamed": "ל", "mem": "מ", "nun": "נ", "samekh": "ס",
+    "ayin": "ע", "pe": "פ", "tsade": "צ", "qof": "ק",
+    "resh": "ר", "shin": "שׁ", "sin": "שׂ", "tav": "ת",
+}
+
+
+def _fold_latin(text):
+    folded = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode()
+    return folded.lower().replace("\u02bc", "'").replace("\u2019", "'")
+
+
+def _fold_hebrew(text):
+    return re.sub(r"[\u0591-\u05AF]", "", unicodedata.normalize("NFC", text or ""))
+
+
+def _resolve_book(word, node_book):
+    word = (word or "").lower()
+    if word in ("samuel", "kings", "chronicles"):
+        return node_book if node_book in ("1sam", "2sam", "1kgs", "2kgs", "1chr", "2chr") else ""
+    return _BOOK_ALIASES.get(word, "")
+
+
+def _reading_verse_context(conn, node_id, question):
+    """Hebrew verse context for reading-comprehension questions.
+
+    Explicit verse refs resolve to that verse; 'match this English word'
+    cards resolve the cited word through the lexicon and ground it in the
+    passage (the candidate must actually occur there); everything else gets
+    the passage's first verse as orientation. Never leaks: reading answers
+    are English (counts, refs, True/False, English words).
+    """
+    try:
+        m = _READ_NODE_RE.match(node_id or "")
+        if not m:
+            return ""
+        book, ch = m.group(1), int(m.group(2))
+        # Lesson node ids predate the verse id scheme in two books.
+        book = {"deut": "deu", "zec": "zech"}.get(book, book)
+        sconn = get_db()
+        try:
+            return _reading_verse_context_inner(sconn, book, ch, question or "")
+        finally:
+            sconn.close()
+    except Exception:
+        return ""
+
+
+def _reading_verse_context_inner(sconn, book, ch, question):
+    def verse_hebrew(vid):
+        try:
+            row = sconn.execute("SELECT text_hebrew FROM verses WHERE id=?", (vid,)).fetchone()
+            return _first_hebrew_run(row[0] if row else "")
+        except Exception:
+            return ""
+
+    # 1. Explicit refs: dotted, 'Book ch:v', or bare 'ch:v'.
+    m = re.search(r"\b([a-z0-9]+)\.(\d+)\.(\d+)\b", question, re.IGNORECASE)
+    if m and (m.group(1).lower() == book or _resolve_book(m.group(1), book) == book):
+        hit = verse_hebrew(f"{book}.{m.group(2)}.{m.group(3)}")
+        if hit:
+            return hit
+    m = re.search(r"\b([A-Za-z]+)\s+(\d+)\s*:\s*(\d+)\b", question)
+    if m:
+        resolved = _resolve_book(m.group(1), book)
+        if resolved:
+            hit = verse_hebrew(f"{resolved}.{int(m.group(2))}.{int(m.group(3))}")
+            if hit:
+                return hit
+    m = re.search(r"(?<![\d.])(\d+)\s*:\s*(\d+)(?![\d.])", question)
+    if m and int(m.group(1)) == ch:
+        hit = verse_hebrew(f"{book}.{ch}.{int(m.group(2))}")
+        if hit:
+            return hit
+    # 2. 'match this English word you'll see: X' — lexicon gloss grounded
+    # in the passage chapter (the candidate must occur in the text).
+    m = re.search(r"you'll see:\s*'([^']+)'", question, re.IGNORECASE)
+    if m:
+        word = m.group(1).strip().lower()
+        try:
+            cands = sconn.execute("""
+                SELECT l.hebrew FROM lemma_gloss g JOIN lexicon l ON l.lemma = g.lemma
+                WHERE lower(g.english_gloss) = lower(?)
+                   OR lower(g.english_gloss) LIKE lower(?)
+                ORDER BY (lower(g.english_gloss) = lower(?)) DESC, g.frequency DESC
+                LIMIT 8
+            """, (word, f"%{word}%", word)).fetchall()
+            chapter_texts = sconn.execute(
+                "SELECT text_hebrew FROM verses WHERE book_id=? AND chapter=? ORDER BY verse",
+                (book, ch)).fetchall()
+            folded_verses = [(_fold_hebrew(v[0]), v[0]) for v in chapter_texts if v and v[0]]
+            for (heb,) in cands:
+                if not heb:
+                    continue
+                folded = _fold_hebrew(heb)
+                if folded and any(folded in fv for fv, _ in folded_verses):
+                    return _first_hebrew_run(heb)
+        except Exception:
+            pass
+    # 3. Passage orientation: its first verse.
+    try:
+        row = sconn.execute(
+            "SELECT text_hebrew FROM verses WHERE book_id=? AND chapter=? ORDER BY verse LIMIT 1",
+            (book, ch)).fetchone()
+        if row and row[0]:
+            return _first_hebrew_run(row[0])
+    except Exception:
+        pass
+    return ""
+
+
+def _transliteration_cited_hebrew(question, options_text=""):
+    folded = _fold_latin(f"{question or ''} {options_text or ''}")
+    for latin, hebrew in _CITED_LATIN_HEBREW.items():
+        if latin in folded:
+            return hebrew
+    # kātav is the lesson's canonical illustration of the macron rule, so
+    # macron/length questions get the paradigm word itself.
+    if "macron" in folded or ("long" in folded and "vowel" in folded):
+        return "כָּתַב"
+    seen = []
+    for name, letter in _LETTER_NAMES.items():
+        if re.search(rf"\b{name}\b", folded) and letter not in seen:
+            seen.append(letter)
+            if len(seen) >= 4:
+                break
+    return " ".join(seen)
+
+
+def _node_hebrew_context(conn, node_id, _cache=None):
+    """A lesson's own Hebrew example for questions that carry none.
+
+    Callers attach it only when the question, options, AND correct answer
+    are all Hebrew-free (English concept checks), so it can never leak an
+    answer — it is context, like the verse witnesses lessons already show.
+    """
+    if _cache is not None and node_id in _cache:
+        return _cache[node_id]
+    ctx = ""
+    try:
+        lesson = conn.execute(
+            "SELECT content_json FROM hebrew_lessons WHERE node_id=?", (node_id,)).fetchone()
+        if lesson:
+            try:
+                content = json.loads(lesson["content_json"]) or {}
+            except (TypeError, json.JSONDecodeError):
+                content = {}
+            expl = content.get("explanation") or ""
+            ctx = _first_hebrew_run(expl)
+            if not ctx:
+                extras = list(content.get("key_points") or [])
+                worked = content.get("worked_examples") or []
+                if isinstance(worked, list):
+                    extras.extend(json.dumps(w, ensure_ascii=False) for w in worked)
+                ctx = _first_hebrew_run("\n".join(str(e) for e in extras))
+        if not ctx:
+            att = conn.execute(
+                "SELECT verse_id FROM hebrew_attestations WHERE node_id=? "
+                "ORDER BY attestation_type, id LIMIT 1", (node_id,)).fetchone()
+            if att:
+                sconn = get_db()
+                try:
+                    v = sconn.execute("SELECT text_hebrew FROM verses WHERE id=?",
+                                      (att["verse_id"],)).fetchone()
+                    if v and v[0]:
+                        ctx = _first_hebrew_run(v[0])
+                finally:
+                    sconn.close()
+    except Exception:
+        ctx = ""
+    if _cache is not None:
+        _cache[node_id] = ctx
+    return ctx
 
 
 def _to_mc_question(conn, q, node, n_options=MC_OPTION_COUNT):
@@ -2846,6 +3113,7 @@ def get_hebrew_lesson_quiz(node_id: str, count: int = 8, user_id: str = "default
     _day = datetime.datetime.now().date().isoformat()
     seen_recognize = set()
     prod_buckets: dict = {}
+    _ctx_cache: dict = {}
     for item in sorted(items, key=lambda r: (r["difficulty"] or 0.5, r["id"])):
         ca = (item["correct_answer"] or "").strip()
         if (item["question_type"] or "") in PRODUCTION_QUESTION_TYPES:
@@ -2855,12 +3123,12 @@ def get_hebrew_lesson_quiz(node_id: str, count: int = 8, user_id: str = "default
             continue
         if ca:
             seen_recognize.add(ca)
-        q = _practice_to_quiz_question(item, node)
+        q = _practice_to_quiz_question(item, node, conn, _ctx_cache)
         q["_correct"] = item["correct_answer"]
         questions.append(q)
     for ca, bucket in prod_buckets.items():
         pick = bucket[int(_hl.sha256(f"{_day}:{node_id}:{ca}".encode()).hexdigest(), 16) % len(bucket)]
-        q = _practice_to_quiz_question(pick, node)
+        q = _practice_to_quiz_question(pick, node, conn, _ctx_cache)
         q["_correct"] = pick["correct_answer"]
         questions.append(q)
 
@@ -2888,7 +3156,7 @@ def get_hebrew_lesson_quiz(node_id: str, count: int = 8, user_id: str = "default
                 ORDER BY difficulty LIMIT 1
             """, (other_id,)).fetchone()
             if ditem:
-                q = _practice_to_quiz_question(ditem, other_node)
+                q = _practice_to_quiz_question(ditem, other_node, conn, _ctx_cache)
                 q["_correct"] = ditem["correct_answer"]
                 q["is_distractor"] = True
                 questions.append(q)
@@ -3055,8 +3323,9 @@ def get_hebrew_next_lesson(user_id: str = "default", session_token: str = "",
                     picks.append(it)
                     break
     questions = []
+    _ctx2: dict = {}
     for it in picks[:2]:
-        q = _practice_to_quiz_question(it, node)
+        q = _practice_to_quiz_question(it, node, conn, _ctx2)
         q["_correct"] = it["correct_answer"]
         converted = _to_mc_question(conn, q, node)
         if converted is not None:
@@ -3472,6 +3741,7 @@ def add_hebrew_word_to_learning(
         "node_id": node_id,
         "added_to_queue": True,
         "vocabulary": {
+            "headword": content.get("hebrew") or word_clean,
             "definition": content.get("definition") or content.get("gloss") or "",
             "transliteration": content.get("transliteration") or "",
             "lemma": content.get("lemma_key") or content.get("lemma") or "",
@@ -6331,6 +6601,15 @@ def _build_verb_drills(verb_lessons) -> list:
         drills.append({"node_id":"qal_perfect","question":"What is the function of the Qal binyan?","type":"multiple_choice",
             "options":json.dumps(["Simple active","Simple passive","Intensive","Causative"]),"correct":"Simple active",
             "explanation":"Qal is the simple active stem, the most common binyan."})
+    for drill in drills:
+        example = _first_hebrew_run(drill.get("explanation") or "")
+        if not example:
+            try:
+                lesson_row = next(l for l in verb_lessons if l["id"] == drill.get("node_id"))
+                example = _first_hebrew_run((json.loads(lesson_row["content_json"]) or {}).get("explanation", ""))
+            except (StopIteration, TypeError, json.JSONDecodeError, ValueError, KeyError):
+                example = ""
+        drill["hebrew_example"] = example if not _is_hebrew_script(drill.get("correct")) else ""
     return drills
 
 
@@ -6486,6 +6765,7 @@ def get_hebrew_quiz(
     # Collect practice items from these nodes
     all_questions = []
     node_categories = {}
+    _ctx_cache: dict = {}
 
     for node_row in recent[:15]:  # limit to 15 source nodes
         nid = node_row['node_id']
@@ -6509,12 +6789,22 @@ def get_hebrew_quiz(
 
         for item in items[:2]:
             options = _public_options(json.loads(item['options_json']) if item['options_json'] else [])
+            blob = (item['question_text'] or '') + ' ' + ' '.join(str(o) for o in (options or []))
+            hebrew_context = ""
+            if not _is_hebrew_script(blob) and not _is_hebrew_script(item['correct_answer']):
+                if nid == "transliteration_guide":
+                    hebrew_context = _transliteration_cited_hebrew(item['question_text'], blob)
+                elif nid.startswith("read_"):
+                    hebrew_context = _reading_verse_context(conn, nid, item['question_text'])
+                else:
+                    hebrew_context = _node_hebrew_context(conn, nid, _ctx_cache)
             all_questions.append({
                 "node_id": nid,
                 "question_id": item['id'],
                 "type": item['question_type'],
                 "question": item['question_text'],
                 "options": options,
+                "hebrew_context": hebrew_context,
                 "answer_mode": ANSWER_MODE_CHOICE_INDEX
                 if item['question_type'] in HEBREW_CHOICE_TYPES and options
                 else ANSWER_MODE_FREE_TEXT,
@@ -6676,7 +6966,7 @@ def get_hebrew_lesson(node_id: str):
     # Surface the Hebrew stimulus + gloss at top level (mirrors /curriculum) so
     # the lesson view can look up word audio/images without parsing content_json
     _l = result.get("lesson") or {}
-    result["hebrew"] = _l.get("hebrew") or _l.get("glyph") or ""
+    result["hebrew"] = _hebrew_headword(_l.get("hebrew") or _l.get("glyph") or "")
     result["gloss"] = _l.get("gloss") or ""
     result["transliteration"] = _l.get("transliteration") or ""
     # Track A: visual speaking guide surfaces top-level like transliteration

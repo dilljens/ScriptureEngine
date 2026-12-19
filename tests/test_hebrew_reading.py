@@ -30,7 +30,9 @@ def test_hebrew_mining_uses_the_verse_lemma_and_schedules_unreviewed_word(client
             "word": "וְאֵת", "lemma": "c/99999", "user_id": user,
         })
         assert response.status_code == 200, response.text
-        assert response.json()["data"]["node_id"] == node
+        data = response.json()["data"]
+        assert data["node_id"] == node
+        assert data["vocabulary"]["headword"] == "אֵת"
     with contextlib.closing(sqlite3.connect(hebrew.MEM_DB)) as conn:
         states = conn.execute(
             "SELECT reps, last_review FROM hebrew_review_state WHERE user_id=? AND node_id=?",

@@ -1,8 +1,9 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import {
   ANSWER_MODES,
   getChoiceFeedback,
   gradeQuizAnswer,
+  shuffled,
 } from '../lib/quiz-grading'
 
 /**
@@ -13,11 +14,15 @@ import {
 export default function QuizCard({ questions, onAnswer }) {
   // Normalize: accept single question or array
   const qs = Array.isArray(questions) ? questions : (questions ? [questions] : [])
+  // Shuffle answer order per question so position can't be memorized.
+  // Grading resolves against these same displayed options.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const displayQs = useMemo(() => qs.map(q => ({ ...q, options: shuffled(q.options || []) })), [questions])
   const [answers, setAnswers] = useState({})
   const [submitted, setSubmitted] = useState({})
   const [batchDone, setBatchDone] = useState(false)
 
-  if (qs.length === 0) return null
+  if (displayQs.length === 0) return null
 
   const handleSelect = (qIdx, optIdx) => {
     if (batchDone) return
@@ -26,7 +31,7 @@ export default function QuizCard({ questions, onAnswer }) {
 
   const handleSubmit = () => {
     const newSubmitted = {}
-    qs.forEach((q, i) => {
+    displayQs.forEach((q, i) => {
       const ans = answers[i]
       if (ans === undefined) return
       const correctAnswer = q.correctAnswer !== undefined ? q.correctAnswer : (q.correct ?? 0)
@@ -42,17 +47,17 @@ export default function QuizCard({ questions, onAnswer }) {
     if (onAnswer) onAnswer(Object.values(newSubmitted))
   }
 
-  const allAnswered = qs.every((_, i) => answers[i] !== undefined)
+  const allAnswered = displayQs.every((_, i) => answers[i] !== undefined)
 
   return (
     <div className="my-3 space-y-3">
       <div className="flex items-center gap-2 text-[10px] text-neutral-400 dark:text-neutral-500 font-medium">
         <span>📝 Knowledge Check</span>
         <span className="text-neutral-300 dark:text-neutral-600">·</span>
-        <span>{qs.length} question{qs.length > 1 ? 's' : ''}</span>
+        <span>{displayQs.length} question{displayQs.length > 1 ? 's' : ''}</span>
       </div>
 
-      {qs.map((q, qi) => {
+      {displayQs.map((q, qi) => {
         const isCorrect = submitted[qi]
         const options = q.options || []
         const correctAnswer = q.correctAnswer !== undefined ? q.correctAnswer : (q.correct ?? 0)
@@ -103,12 +108,12 @@ export default function QuizCard({ questions, onAnswer }) {
       {!batchDone && (
         <button onClick={handleSubmit} disabled={!allAnswered}
           className="w-full py-2.5 rounded-lg text-sm font-medium transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-indigo-600 hover:bg-indigo-700 text-white">
-          Submit All ({qs.length} question{qs.length > 1 ? 's' : ''})
+          Submit All ({displayQs.length} question{displayQs.length > 1 ? 's' : ''})
         </button>
       )}
       {batchDone && (
         <p className="text-xs text-neutral-500 dark:text-neutral-400 text-center italic">
-          {Object.values(submitted).filter(Boolean).length}/{qs.length} correct · Tell the LLM how you did!
+          {Object.values(submitted).filter(Boolean).length}/{displayQs.length} correct · Tell the LLM how you did!
         </p>
       )}
     </div>

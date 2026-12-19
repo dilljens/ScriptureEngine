@@ -30,7 +30,7 @@ export default function WorkView({ workId }) {
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-6">
-      <div className="flex items-center gap-3 mb-4">
+      <div className="flex flex-wrap items-center gap-3 mb-4">
         <h2 className="text-lg font-semibold text-neutral-800 dark:text-neutral-200">{workInfo?.title || workId}</h2>
         <input ref={inputRef} type="text" value={search}
           onChange={e => setSearch(e.target.value)}
@@ -40,7 +40,7 @@ export default function WorkView({ workId }) {
             if (e.key === 'ArrowDown') { e.preventDefault(); setSel(i => Math.min(filtered.length - 1, i + 1)) }
             if (e.key === 'Escape') { setSearch(''); inputRef.current?.blur() }
           }}
-          className="w-48 px-2 py-0.5 rounded border border-neutral-300 dark:border-neutral-600 text-sm bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400"
+          className="w-full max-w-xs sm:w-48 sm:max-w-none px-2 py-1 sm:py-0.5 rounded border border-neutral-300 dark:border-neutral-600 text-base sm:text-sm bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400"
           placeholder="filter books..." />
       </div>
       {filtered.length === 0 && <p className="text-sm text-neutral-500 dark:text-neutral-400">No books match "{search}"</p>}

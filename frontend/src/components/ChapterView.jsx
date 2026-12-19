@@ -331,7 +331,7 @@ export default function ChapterView({ book, chapter, poetryMode, highlightVerse,
           const verseWords = wordData?.[`${book}.${chapter}.${v.verse}`] || null
           const verseExtra = connectionsByVerse[vs] || null
           return (
-            <VerseBlock verse={v} toggles={toggles} poetryMode={poetryMode}
+            <VerseBlock verse={v} verseId={`${book}.${chapter}.${v.verse}`} toggles={toggles} poetryMode={poetryMode}
               chiasms={data.chiasms} highlights={[]}
               footnotes={toggles.footnotes ? verseFns : []}
               tskRefs={toggles.tsk ? verseTsk : []}

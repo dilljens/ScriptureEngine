@@ -257,7 +257,8 @@ export default function WordTilesView({ initialWords = [], kind = 'words', onClo
   }, [isRoots, words, rootTiles])
 
   // Due-first order (Anki review-queue rule): overdue first, then new,
-  // then waiting-for-review, mastered last and dimmed.
+  // then waiting-for-review, mastered last and dimmed. Ties shuffle so no
+  // fixed order can be memorized from the grid layout.
   const ordered = useMemo(() => {
     const rank = (w) => {
       if (isWordMastered(w)) return 3
@@ -265,12 +266,37 @@ export default function WordTilesView({ initialWords = [], kind = 'words', onClo
       if ((w.interval_days || 0) === 0 && (w.mastery || 0) === 0) return 1
       return 2
     }
-    return [...words].sort((a, b) => rank(a) - rank(b) || (a.due_in_days ?? 0) - (b.due_in_days ?? 0))
+    const key = (w) => `${rank(w)}|${w.due_in_days ?? ''}`
+    const groups = new Map()
+    for (const w of [...words].sort((a, b) => rank(a) - rank(b) || (a.due_in_days ?? 0) - (b.due_in_days ?? 0))) {
+      const k = key(w)
+      if (!groups.has(k)) groups.set(k, [])
+      groups.get(k).push(w)
+    }
+    return [...groups.values()].flatMap((group) => {
+      for (let i = group.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        ;[group[i], group[j]] = [group[j], group[i]]
+      }
+      return group
+    })
   }, [words])
 
   const orderedRoots = useMemo(() => {
     const rank = (t) => (t.mature ? 2 : t.known ? 1 : 0)
-    return [...rootTiles].sort((a, b) => rank(a) - rank(b))
+    const groups = new Map()
+    for (const t of [...rootTiles].sort((a, b) => rank(a) - rank(b))) {
+      const k = rank(t)
+      if (!groups.has(k)) groups.set(k, [])
+      groups.get(k).push(t)
+    }
+    return [...groups.values()].flatMap((group) => {
+      for (let i = group.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        ;[group[i], group[j]] = [group[j], group[i]]
+      }
+      return group
+    })
   }, [rootTiles])
 
   const sel = selected != null

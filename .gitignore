@@ -45,6 +45,7 @@ data/STPJS.pdf
 
 # Build artifacts
 frontend/dist/
+frontend/dist-hebrew-media-audit/
 frontend/node_modules/
 
 # Generated frontend files (only if they exist)

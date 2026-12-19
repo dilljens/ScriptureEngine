@@ -4,6 +4,7 @@
  *
  * Each card has: { id, type, data, queue_id }
  */
+import { containsHebrew, displayHebrew } from './hebrew-utils'
 
 /**
  * Convert lesson module questions to learn_question cards for CardQueue.
@@ -61,9 +62,13 @@ export function hebrewToCards(nodes) {
   if (!nodes?.length) return []
   const cards = []
   for (const n of nodes) {
-    const hebrew = n.hebrew || n.lesson?.hebrew || n.lesson?.glyph || ''
+    // Only real Hebrew script becomes a card. ASCII catalog keys ('qal_pf',
+    // 'qatl', 'final', ...) must never ship as a word to memorize.
+    const raw = n.hebrew || n.lesson?.hebrew || n.lesson?.glyph || ''
+    const hebrew = containsHebrew(raw) ? displayHebrew(raw) : ''
+    if (!hebrew) continue
     const transliteration = n.transliteration || n.lesson?.transliteration || ''
-    if (n.category === 'consonant' && hebrew) {
+    if (n.category === 'consonant') {
       cards.push({
         id: `heb-letter-${n.id}`,
         type: 'hebrew_letter',
@@ -77,7 +82,7 @@ export function hebrewToCards(nodes) {
           example: n.example || '',
         },
       })
-    } else if (n.category === 'word' && hebrew) {
+    } else if (n.category === 'word') {
       cards.push({
         id: `heb-vocab-${n.id}`,
         type: 'vocab',
@@ -166,6 +171,8 @@ export function drillsToCards(drills) {
       options: typeof d.options === 'string' ? JSON.parse(d.options) : (d.options || []),
       correct: d.correct || '',
       explanation: d.explanation || '',
+      hebrew_example: d.hebrew_example || '',
+      hebrew_context: d.hebrew_context || '',
     },
   }))
 }

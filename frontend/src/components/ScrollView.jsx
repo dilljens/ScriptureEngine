@@ -421,7 +421,7 @@ export default function ScrollView() {
 
       {feed === 'verses' ? (
         <>
-          <div className="flex gap-1.5 mb-4 overflow-x-auto">
+          <div className="flex flex-wrap gap-1.5 mb-4">
             {SORTS.map(s => (
               <button key={s.id} onClick={() => setSort(s.id)}
                 className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors border ${
@@ -436,40 +436,51 @@ export default function ScrollView() {
           {/* Topic lanes: curated clusters (multi-verse themes) + top
               entity tags. One active lane scopes the whole feed; All clears
               it back to the full corpus. Horizontal scroll, no extra chrome. */}
-          {(topics.clusters.length > 0 || topics.entities.length > 0) && (
-            <div className="flex gap-1.5 mb-4 overflow-x-auto" role="group" aria-label="Topic lanes">
-              <button key="" onClick={() => setTopic('')}
-                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors border ${
-                  !topic
-                    ? 'bg-indigo-600 text-white border-transparent'
-                    : 'bg-white dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 border-neutral-200 dark:border-neutral-700'
-                }`}>
-                All
-              </button>
-              {[...topics.clusters.slice(0, 12), ...topics.entities.slice(0, 12)].map(t => (
-                <button key={t.kind + ':' + t.id} onClick={() => setTopic(t.id)}
-                  title={t.kind === 'cluster' ? `${t.description} · ${t.verses} verses` : `${t.verses} verses tagged`}
-                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors border ${
-                    topic === t.id
-                      ? 'bg-indigo-600 text-white border-transparent'
-                      : 'bg-white dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 border-neutral-200 dark:border-neutral-700'
-                  }`}>
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          )}
+          {(topics.clusters.length > 0 || topics.entities.length > 0) && (() => {
+            const lanes = [...topics.clusters.slice(0, 12), ...topics.entities.slice(0, 12)]
+            return (
+              <div className="mb-4">
+                {/* On phones a select avoids a clipped chip rail; desktop keeps chips. */}
+                <select aria-label="Topic lane" value={topic} onChange={e => setTopic(e.target.value)}
+                  className="md:hidden w-full min-h-11 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-3 text-sm text-neutral-700 dark:text-neutral-300">
+                  <option value="">All topics</option>
+                  {lanes.map(t => <option key={t.kind + ':' + t.id} value={t.id}>{t.label}</option>)}
+                </select>
+                <div className="hidden md:flex flex-wrap gap-1.5" role="group" aria-label="Topic lanes">
+                  <button key="" onClick={() => setTopic('')}
+                    className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors border ${
+                      !topic
+                        ? 'bg-indigo-600 text-white border-transparent'
+                        : 'bg-white dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 border-neutral-200 dark:border-neutral-700'
+                    }`}>
+                    All
+                  </button>
+                  {lanes.map(t => (
+                    <button key={t.kind + ':' + t.id} onClick={() => setTopic(t.id)}
+                      title={t.kind === 'cluster' ? `${t.description} · ${t.verses} verses` : `${t.verses} verses tagged`}
+                      className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors border ${
+                        topic === t.id
+                          ? 'bg-indigo-600 text-white border-transparent'
+                          : 'bg-white dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 border-neutral-200 dark:border-neutral-700'
+                      }`}>
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )
+          })()}
           {loading ? skeleton : units.length === 0 ? (
             <p className="text-sm text-neutral-400 text-center py-10">Nothing here yet — check your connection.</p>
           ) : (
             <div className="space-y-4">
-              {units.map((u, i) => <VerseCard key={u.unit_id || u.verse_id || i} unit={u} onVote={onVote} voteState={votes} activeTopicLabel={topicLabel} />)}
+              {units.map((u, i) => <VerseCard key={`${u.unit_id || u.verse_id || 'unit'}-${i}`} unit={u} onVote={onVote} voteState={votes} activeTopicLabel={topicLabel} />)}
             </div>
           )}
         </>
       ) : (
         <>
-          <div className="flex gap-1.5 mb-3 overflow-x-auto">
+          <div className="flex flex-wrap gap-1.5 mb-3">
             {POST_COMMUNITIES.map(c => (
               <button key={c} onClick={() => setCommunity(c)}
                 className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors border ${

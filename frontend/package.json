@@ -5,6 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "audit:hebrew": "vite --config vite.media-audit.config.mjs",
+    "build:audit:hebrew": "vite build --config vite.media-audit.config.mjs",
+    "preview:audit:hebrew": "vite preview --config vite.media-audit.config.mjs",
+    "test:audit:hebrew": "playwright test --config playwright.media-audit.config.ts",
     "build": "vite build",
     "preview": "vite preview",
     "test": "PLAYWRIGHT_CHROMIUM_HEADLESS_MODE=1 playwright test",

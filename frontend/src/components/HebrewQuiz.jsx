@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import HebrewKeyboard from './HebrewKeyboard'
 import HebrewPrompt from './HebrewPrompt'
+import { containsHebrew } from '../lib/hebrew-utils'
 import { reportIdleAnswer } from './HebrewIdleBar'
 import {
   ANSWER_MODES,
   answerModeForQuestion,
+  shuffled,
 } from '../lib/quiz-grading'
 import { currentSessionToken, hebrewSessionUser } from '../api'
 /**
@@ -194,6 +196,11 @@ export default function HebrewQuiz({ count = 8, onComplete, onBack, onOpenLesson
   }, [quizUrl])
 
   const current = questions[idx]
+  // Shuffle answer order per question so position can't be memorized.
+  // Stored answers stay indexes into THIS array; the server receives the
+  // chosen label text (see submitAnswer), so grading is order-independent.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const displayOptions = useMemo(() => shuffled(current?.options ?? []), [current])
 
   const submitAnswer = useCallback(async (timedOut = false) => {
     if (submittedRef.current[idx] !== undefined) return
@@ -212,7 +219,7 @@ export default function HebrewQuiz({ count = 8, onComplete, onBack, onOpenLesson
       // meaningless to it — post the chosen label TEXT (order-independent).
       // The index stays in answers[] for local UI (highlight/display).
       const postAnswer = answerMode === ANSWER_MODES.CHOICE_INDEX && typeof ans === 'number'
-        ? (question.options?.[ans] ?? ans ?? '')
+        ? (displayOptions?.[ans] ?? ans ?? '')
         : (ans ?? '')
       const progress = {
         node_id: question.node_id,
@@ -408,7 +415,7 @@ export default function HebrewQuiz({ count = 8, onComplete, onBack, onOpenLesson
     : answers[idx] !== undefined && answers[idx] !== null
   const showResult = submitted[idx] !== undefined
   const displayedAnswer = currentAnswerMode === ANSWER_MODES.CHOICE_INDEX
-    ? current.options?.[answers[idx]]
+    ? displayOptions?.[answers[idx]]
     : answers[idx]
 
   return (
@@ -485,6 +492,15 @@ export default function HebrewQuiz({ count = 8, onComplete, onBack, onOpenLesson
         {/* Question text — Hebrew symbols promoted to large chips (same as
             placement): bare vowel points are invisible at body size. */}
         <HebrewPrompt text={current.question} />
+        {/* Scripture context for English-prompt questions. The API attaches
+            it only when prompt and answer are Hebrew-free, so it cannot
+            leak — it is the verse the question is about. */}
+        {current.hebrew_context && !showResult && !containsHebrew(current.question) &&
+          !(displayOptions || []).some(containsHebrew) && (
+          <p lang="he" dir="rtl" className="mt-3 rounded-lg bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900 px-3 py-2 text-right text-xl leading-relaxed font-hebrew-biblical">
+            {current.hebrew_context}
+          </p>
+        )}
 
         {/* Answer area */}
         {!showResult ? (
@@ -512,9 +528,9 @@ export default function HebrewQuiz({ count = 8, onComplete, onBack, onOpenLesson
                 )}
               </div>
             )}
-            {!isMental && currentAnswerMode === ANSWER_MODES.CHOICE_INDEX && current.options?.length > 0 && (
+            {!isMental && currentAnswerMode === ANSWER_MODES.CHOICE_INDEX && displayOptions?.length > 0 && (
               <div className={current.type === 'true_false' ? 'flex gap-3' : 'space-y-2'}>
-                {current.options.map((opt, i) => (
+                {displayOptions.map((opt, i) => (
                   <button key={i} onClick={() => chooseAndSubmit(i)}
                     aria-label={`Answer: ${opt}`}
                     className={`${current.type === 'true_false' ? 'flex-1' : 'w-full text-left'} quiz-option px-4 py-3 min-h-[44px] rounded-lg text-sm border transition-all cursor-pointer ${

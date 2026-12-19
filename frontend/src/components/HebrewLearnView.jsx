@@ -7,12 +7,14 @@ import GameReviewModal from './GameReviewModal'
 import { reportIdleAnswer } from './HebrewIdleBar'
 import { markSessionStart, startAutoFlush } from '../lib/analytics'
 import AnkiReview from './AnkiReview'
+import { toAnkiCards } from '../lib/hebrew-card-media'
 import PassageReader from './PassageReader'
 import DailyVerse from './DailyVerse'
 import AudioReviewSession from './AudioReviewSession'
 import WordTilesView from './WordTilesView'
 import GuidedLessonView from './GuidedLessonView'
 import { hebrewToCards, drillsToCards, interleaveCards } from '../lib/card-factory'
+import { containsHebrew, displayHebrew } from '../lib/hebrew-utils'
 import { grammarTrackBonus } from '../lib/idle-game'
 import { currentSessionToken, hebrewSessionUser } from '../api'
 import { retentionPct, forecastMax, heatmapMax, forecastTotal } from '../lib/hebrewStats'
@@ -150,7 +152,7 @@ const LessonRow = memo(function LessonRow({ node, onOpenLesson, onOpenPassage })
       {/* Title + category */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
-          <span className={`text-sm font-medium truncate ${isLocked ? 'text-neutral-400 dark:text-neutral-500' : 'text-neutral-800 dark:text-neutral-200'}`}>
+          <span className={`text-sm font-medium line-clamp-2 break-words ${isLocked ? 'text-neutral-400 dark:text-neutral-500' : 'text-neutral-800 dark:text-neutral-200'}`}>
             {node.title}
           </span>
           {cs?.label && (
@@ -166,11 +168,11 @@ const LessonRow = memo(function LessonRow({ node, onOpenLesson, onOpenPassage })
           )}
         </div>
         {node.description && (
-          <p className={`text-xs mt-0.5 truncate ${isLocked ? 'text-neutral-400' : 'text-neutral-500 dark:text-neutral-400'}`}>{node.description}</p>
+          <p className={`text-xs mt-0.5 line-clamp-2 break-words ${isLocked ? 'text-neutral-400' : 'text-neutral-500 dark:text-neutral-400'}`}>{node.description}</p>
         )}
         {/* Why is this locked? Never leave a dead end unexplained. */}
         {isLocked && (
-          <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5 truncate" title="Master the prerequisites (80%+) to unlock">
+          <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5 line-clamp-2 break-words" title="Master the prerequisites (80%+) to unlock">
             🔒 Requires {(node.prerequisites && node.prerequisites.length > 0)
               ? node.prerequisites.map(p => `${p.title} (${Math.round((p.mastery || 0) * 100)}%)`).join(', ')
               : 'an earlier lesson'}
@@ -225,6 +227,7 @@ export default function HebrewLearnView({ onOpenLesson, onOpenPassage }) {
   const [showVerbDrill, setShowVerbDrill] = useState(false)
   const [showHebrewReview, setShowHebrewReview] = useState(false)
   const [hebrewReviewCards, setHebrewReviewCards] = useState([])
+  const ankiCards = useMemo(() => toAnkiCards(hebrewReviewCards), [hebrewReviewCards])
   const [showPassageReader, setShowPassageReader] = useState(false)
   const [passageInput, setPassageInput] = useState('gen.1.1')
   const [quickMode, setQuickMode] = useState(false)
@@ -416,9 +419,13 @@ export default function HebrewLearnView({ onOpenLesson, onOpenPassage }) {
       const r = await fetch(`/api/v1/vocabulary?top=${top}&cutoff=${cutoff}&schedulable=1`)
       const d = await r.json()
       const words = (d.data?.words || []).filter(w => w.hebrew && w.gloss).slice(offset)
+      // One entry per word: rotate the tested direction across the list so the
+      // same word never appears three times in one session. Images and audio
+      // stay answer-side help on that single card (no separate picture cards).
+      const rotation = [['forward'], ['reverse'], ['hearing']]
       setHebrewReviewCards(words.map((w, i) => ({
         id: `vocab-${offset}-${i}`, node_id: '', hebrew: w.hebrew, gloss: w.gloss,
-        transliteration: w.transliteration || '', lemma: w.lemma || '',
+        transliteration: w.transliteration || '', modes: rotation[i % 3],
       })))
     } catch {}
     setShowHebrewReview(true)
@@ -537,17 +544,6 @@ export default function HebrewLearnView({ onOpenLesson, onOpenPassage }) {
 
   // Hebrew review mode — Anki-style flashcard review
   if (showHebrewReview) {
-    // Convert curriculum nodes to AnkiReview-compatible cards
-    const ankiCards = hebrewReviewCards
-      .filter(c => c.data?.hebrew)
-      .map(c => ({
-        node_id: c.data?.node_id || c.id?.replace(/heb-/, '') || '',
-        hebrew: c.data?.hebrew || '',
-        gloss: c.data?.gloss || c.data?.definition?.split(' — ')[1] || c.data?.definition || '',
-        transliteration: c.data?.transliteration || '',
-        modes: c.modes,
-      }))
-
     if (ankiCards.length === 0) {
       return (
         <div className="max-w-lg mx-auto px-6 py-12 text-center">
@@ -1028,8 +1024,11 @@ export default function HebrewLearnView({ onOpenLesson, onOpenPassage }) {
                   .map((item, i) => {
                     const node = byId[item.node_id] || {}
                     // Prefer node fields; fall back to title parsing for
-                    // nodes missing from the curriculum payload.
-                    const hebrew = node.hebrew || (() => {
+                    // nodes missing from the curriculum payload. Only real
+                    // Hebrew script survives — ASCII catalog keys and bare
+                    // English titles become '' and repairMode drops or flips
+                    // the card instead of showing a blank/foreign face.
+                    const rawHebrew = node.hebrew || (() => {
                       const title = item.title || ''
                       if (title.includes('—')) {
                         const parts = title.split('—').map(s => (s || '').trim())
@@ -1039,6 +1038,7 @@ export default function HebrewLearnView({ onOpenLesson, onOpenPassage }) {
                       const hebParen = parens.length ? [...parens].reverse().find(p => /[\u0590-\u05FF]/.test(p)) : ''
                       return hebParen || title
                     })()
+                    const hebrew = containsHebrew(rawHebrew) ? displayHebrew(rawHebrew) : ''
                     const gloss = node.gloss || item.title?.split('—')?.[1]?.trim() || item.description || ''
                     return { id: `due-${i}`, type: item.category === 'consonant' ? 'hebrew_letter' : 'vocab', modes: item.due_modes, data: {
                       node_id: item.node_id, hebrew, gloss,
@@ -1236,7 +1236,7 @@ export default function HebrewLearnView({ onOpenLesson, onOpenPassage }) {
           <div className="w-8 h-8 rounded-lg bg-sky-100 dark:bg-sky-900/40 flex items-center justify-center text-sm shrink-0">📝</div>
           <div className="flex-1 min-w-0">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-600 dark:text-sky-400 mb-0.5">New here? Find your level</div>
-            <div className="text-sm font-medium text-neutral-800 dark:text-neutral-200 truncate">5-minute placement quiz — skip what you already know</div>
+            <div className="text-sm font-medium text-neutral-800 dark:text-neutral-200 break-words">5-minute placement quiz — skip what you already know</div>
           </div>
           <button onClick={() => onOpenLesson?.('diagnostic')}
             className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-medium cursor-pointer transition-colors shrink-0">
@@ -1259,7 +1259,7 @@ export default function HebrewLearnView({ onOpenLesson, onOpenPassage }) {
             </div>
             <div className="flex-1 min-w-0">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-indigo-500 dark:text-indigo-400 mb-0.5">Continue Learning</div>
-              <div className="text-sm font-medium text-neutral-800 dark:text-neutral-200 truncate">{next.title}</div>
+              <div className="text-sm font-medium text-neutral-800 dark:text-neutral-200 break-words">{next.title}</div>
               <div className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-0.5">
                 Level {next.level} · {cs.label || next.category} · {Math.round((1 - next.mastery) * 100)}% to go
               </div>
@@ -1272,8 +1272,8 @@ export default function HebrewLearnView({ onOpenLesson, onOpenPassage }) {
         )
       })()}
 
-      {/* Category filter — horizontal scroll on mobile */}
-      <div className="flex gap-1.5 mb-6 overflow-x-auto pb-1 scrollbar-thin -mx-2 px-2 snap-x snap-mandatory md:mx-0 md:px-0 md:flex-wrap md:overflow-visible">
+      {/* Category filter — wraps on every screen so no category hides off-edge */}
+      <div className="flex flex-wrap gap-1.5 mb-6">
         {[{id:'all',count:total,label:'All'}].concat(
           Object.entries(CATEGORY_STYLES).map(([cat, cs]) => ({
             id: cat, count: nodes.filter(n => n.category === cat).length, ...cs

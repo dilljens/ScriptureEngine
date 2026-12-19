@@ -7,6 +7,7 @@ import { nextStudyPrompt } from '../game-ui/study-order.mjs';
 import { lockPageZoom } from '../src/lib/page-zoom.js';
 
 lockPageZoom();
+import { isSoundOn, toggleSound, sound } from './effects.mjs';
 
 const $ = id => document.getElementById(id);
 const modules = { factory, defense, swarm };
@@ -111,6 +112,20 @@ function counts() {
   $('practice-count').textContent = `${known} practiced across games`;
 }
 
+function paintSound() {
+  const btn = $('sound');
+  if (!btn) return;
+  const on = isSoundOn();
+  btn.textContent = on ? 'Sound on' : 'Muted';
+  btn.setAttribute('aria-pressed', String(on));
+}
+$('sound')?.addEventListener('click', () => {
+  const on = toggleSound();
+  if (on) sound('tap');
+  paintSound();
+});
+paintSound();
+
 function drawQuestion() {
   const deck = decks[mode];
   card = nextStudyPrompt(deck, lab.data.study, answered ? card : null);
@@ -142,6 +157,7 @@ function grade(chosen) {
   answered = true;
   const right = chosen === card.answer;
   const bonus = mode === 'check' ? '' : lab.answer(card.id, right);
+  sound(right ? 'coin' : 'fail');
   for (const button of $('study-choices').children) {
     button.disabled = true;
     if (button.textContent === card.answer) button.dataset.correct = 'true';

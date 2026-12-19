@@ -850,7 +850,7 @@ const [showAssessment, setShowAssessment] = useState(false)
                 )}
                 {isChapterView && <span className="font-normal text-neutral-500 dark:text-neutral-400 text-xs"> / {isDc ? 'sec.' : 'ch.'} {chapter}</span>}
               </>) : (
-                <span className="text-neutral-800 dark:text-neutral-200">{tabLabel}</span>
+                <span className="text-neutral-800 dark:text-neutral-200">{tabLabel.replace(/^[^\p{L}\p{N}]+/u, '')}</span>
               )}
             </h1>
 
@@ -963,7 +963,7 @@ const [showAssessment, setShowAssessment] = useState(false)
               >
                 {bookTitle} <span className="font-normal text-neutral-500 dark:text-neutral-400">{isDc ? '§' : '·'} {chapter}</span>
               </button>
-            ) : <span>{tabLabel || (isLibraryView ? 'Library' : bookTitle)}</span>}
+            ) : <span>{tabLabel.replace(/^[^\p{L}\p{N}]+/u, '') || (isLibraryView ? 'Library' : bookTitle)}</span>}
           </h1>
         </div>
         {/* Search and tab grid stay thumb-sized without competing with the title. */}
@@ -1007,6 +1007,14 @@ const [showAssessment, setShowAssessment] = useState(false)
             Refresh
           </button>
           <button onClick={() => setUpdateAvailable(false)} aria-label="Dismiss update notice" className="shrink-0 text-neutral-300 hover:text-white px-1 cursor-pointer">×</button>
+        </div>
+      )}
+      {showLayers && (
+        <div className="fixed top-12 sm:top-20 right-2 sm:right-4 z-[70]">
+          <div className="relative">
+            <LayersPopover open={showLayers} onClose={() => setShowLayers(false)}
+              poetryMode={poetryMode} setPoetryMode={setPoetryMode} buttonRef={layersBtnRef} />
+          </div>
         </div>
       )}
       <AppOverlays {...overlaysProps} />

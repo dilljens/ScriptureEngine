@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { currentSessionToken, fetchJSON, hebrewSessionUser } from '../api'
 import { fetchAudioUrl, playUrl } from '../lib/audio-pool'
 import RatingButtons from './RatingButtons'
+import HebrewCardVisual from './HebrewCardVisual'
+import { fetchHebrewCardImage } from '../lib/hebrew-card-media'
 
 /**
  * AnkiReview — Dedicated flip-card study view for Hebrew vocabulary.
@@ -195,7 +197,7 @@ export function CardFront({ mode, hebrew, gloss, transliteration, img, audioUrl,
  * onReplay (prefetched replay — free for cached audio, silent when absent),
  * onRate (rating 1-4), onSuspend (wholeWord: boolean).
  */
-export function CardBack({ hebrew, gloss, transliteration, img, audioUrl, intervals, onReplay, onRate, onSuspend }) {
+export function CardBack({ hebrew, gloss, transliteration, img, nodeId, audioUrl, intervals, onReplay, onRate, onSuspend }) {
   return (
     <div className="space-y-4">
       {/* Answer display */}
@@ -212,25 +214,7 @@ export function CardBack({ hebrew, gloss, transliteration, img, audioUrl, interv
         </div>
       </div>
 
-      {/* Image (Anki-style Extra field) */}
-      {img?.image_url && (
-        <div className="relative w-full overflow-hidden rounded-lg bg-neutral-50 dark:bg-neutral-800 max-h-64">
-          <img
-            src={img.image_url}
-            alt={hebrew}
-            className="w-full h-48 object-cover"
-            loading="lazy"
-            onError={(e) => { e.target.style.display = 'none' }}
-          />
-        </div>
-      )}
-
-      {/* Verse context fallback if no image */}
-      {!img?.image_url && gloss && (
-        <div className="text-xs text-neutral-400 text-center italic">
-          {gloss}
-        </div>
-      )}
+      <HebrewCardVisual word={hebrew} gloss={gloss} nodeId={nodeId} image={img} />
 
       {/* Audio replay on the back (hear the answer, link sound to meaning) */}
       {/* Reverse keeps audio here only: sound on the front would BE the answer. */}
@@ -270,13 +254,9 @@ export default function AnkiReview({ cards: initialCards, onComplete, title, onB
   useEffect(() => {
     let cancelled = false
     const seen = new Set()
-    Promise.all(initialCards.filter(c => c.hebrew && !seen.has(c.hebrew) && seen.add(c.hebrew)).map(async (c) => {
-      try {
-        const r = await fetchJSON(`/hebrew/image/${encodeURIComponent(c.hebrew)}`)
-        if (r.ok && r.data?.image_url) return [c.hebrew, r.data]
-      } catch (_) {}
-      return [c.hebrew, null]
-    })).then(results => {
+    const pictureWords = initialCards.filter(c => c.hebrew && (!c.modes?.length || c.modes.includes('picture')) &&
+      !seen.has(c.hebrew) && seen.add(c.hebrew))
+    Promise.all(pictureWords.map(async c => [c.hebrew, await fetchHebrewCardImage(c.hebrew)])).then(results => {
       if (cancelled) return
       const cache = {}
       for (const [hebrew, data] of results) if (data) cache[hebrew] = data
@@ -644,7 +624,7 @@ export default function AnkiReview({ cards: initialCards, onComplete, title, onB
 
   const backContent = () => (
     <CardBack hebrew={hebrew} gloss={gloss} transliteration={transliteration}
-      img={img} audioUrl={audioUrl} intervals={intervals}
+      img={img} nodeId={currentCard.node_id} audioUrl={audioUrl} intervals={intervals}
       onReplay={replayAudio}
       onRate={handleRate} onSuspend={(whole) => handleSuspend(whole)} />
   )

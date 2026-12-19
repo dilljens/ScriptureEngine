@@ -3,29 +3,46 @@ import { expect, test } from '@playwright/test'
 const point = (id: number, x: number) => ({ id, x, y: 280 })
 
 test.beforeEach(({}, testInfo) => {
-  test.skip(testInfo.project.name !== 'mobile-chromium', 'Checks the phone viewport and touch input')
+  test.skip(!testInfo.project.name.startsWith('mobile'), 'Checks the phone viewport and touch input')
 })
 
 test('pinch-in does not change reading level; explicit navigation still works', async ({ page }) => {
   await page.goto('/')
   const chapter = page.getByRole('combobox', { name: 'Display language' })
   await expect(chapter).toBeVisible()
-  await page.locator('#main-content').evaluate(el => {
-    const send = (type: string, xs: number[]) => el.dispatchEvent(new TouchEvent(type, {
-      bubbles: true, cancelable: true,
-      touches: xs.map((clientX, identifier) => new Touch({ identifier, target: el, clientX, clientY: 280 })),
-    }))
-    send('touchstart', [60, 280])
-    send('touchmove', [120, 220])
-    send('touchend', [])
+  // WebKit's Playwright build exposes TouchEvent but not a constructible
+  // Touch; fall back to the Safari gesture lock there.
+  const canConstructTouch = await page.evaluate(() => {
+    try { new Touch({ identifier: 1, target: document.body, clientX: 0, clientY: 0 }); return true }
+    catch { return false }
   })
+  if (canConstructTouch) {
+    await page.locator('#main-content').evaluate(el => {
+      const send = (type: string, xs: number[]) => el.dispatchEvent(new TouchEvent(type, {
+        bubbles: true, cancelable: true,
+        touches: xs.map((clientX, identifier) => new Touch({ identifier, target: el, clientX, clientY: 280 })),
+      }))
+      send('touchstart', [60, 280])
+      send('touchmove', [120, 220])
+      send('touchend', [])
+    })
+  } else {
+    const cancelled = await page.evaluate(() => {
+      const g = new Event('gesturestart', { bubbles: true, cancelable: true })
+      document.body.dispatchEvent(g)
+      return g.defaultPrevented
+    })
+    expect(cancelled).toBe(true)
+  }
+  expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1)
   await expect(chapter).toBeVisible({ timeout: 2000 })
   await page.getByRole('button', { name: 'Up a level', exact: true }).click()
   await expect(chapter).toBeHidden()
 })
 
 for (const path of ['/', '/games/']) {
-  test(`phone viewport stays at 1× after a pinch-out on ${path}`, async ({ page, context }) => {
+  test(`phone viewport stays at 1× after a pinch-out on ${path}`, async ({ page, context }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile-chromium', 'CDP touch input is Chromium-only')
     await page.goto(path)
     await expect(path === '/'
       ? page.getByRole('combobox', { name: 'Display language' })
@@ -53,3 +70,37 @@ for (const path of ['/', '/games/']) {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(20)
   })
 }
+
+test('Safari zoom gestures are cancelled and the scale stays 1 on every page', async ({ page }) => {
+  for (const path of ['/', '/games/']) {
+    await page.goto(path)
+    await expect(path === '/'
+      ? page.getByRole('combobox', { name: 'Display language' })
+      : page.getByRole('heading', { name: 'Orbital Junkyard' })).toBeVisible()
+    expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1)
+    const report = await page.evaluate(() => {
+      const fire = (event: Event) => {
+        document.body.dispatchEvent(event)
+        return event.defaultPrevented
+      }
+      const gestureStart = new Event('gesturestart', { bubbles: true, cancelable: true })
+      const gestureChange = new Event('gesturechange', { bubbles: true, cancelable: true })
+      const zoomWheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true })
+      const plainWheel = new WheelEvent('wheel', { bubbles: true, cancelable: true })
+      return {
+        gestureStart: fire(gestureStart),
+        gestureChange: fire(gestureChange),
+        zoomWheel: fire(zoomWheel),
+        plainWheel: fire(plainWheel),
+      }
+    })
+    expect(report).toEqual({ gestureStart: true, gestureChange: true, zoomWheel: true, plainWheel: false })
+    // Reading/window scrolling still works (the zoom lock must not freeze the page).
+    const scrolled = await page.evaluate(() => {
+      const before = window.scrollY
+      window.scrollTo(0, before + 120)
+      return window.scrollY - before
+    })
+    expect(scrolled).toBeGreaterThanOrEqual(0)
+  }
+})

@@ -1,11 +1,16 @@
-// Mothlight — a tiny tower-defense idler. One path, two sockets, five waves.
+// Mothlight — a tiny tower-defense idler. One path, two sockets, five campaign
+// waves and then endless nights. No deps, no timers, no globals.
+import { sound, floatText, burst, shake, pop } from '../effects.mjs';
+
 const DT = 0.05;
 const BASE_HP = 20;
+const MAX_TOWER_LEVEL = 5;
 const PATH = [[20, 215], [180, 215], [180, 95], [400, 95], [400, 215], [620, 215], [620, 135], [742, 135]];
 const SOCKETS = [{ x: 295, y: 258 }, { x: 525, y: 258 }];
 const TOWERS = {
   lamp: { label: 'Lamp', cost: 22, dmg: 7, cd: 0.45, range: 172, growth: 1.5, color: '#ffcf5c' },
   beacon: { label: 'Beacon', cost: 34, dmg: 30, cd: 1.7, range: 214, growth: 1.6, color: '#6fe3c4' },
+  flare: { label: 'Flare', cost: 28, dmg: 9, cd: 1.05, range: 150, growth: 1.45, color: '#ff9a5c', splash: 46 },
 };
 const WAVES = [
   { count: 10, hp: 14, speed: 55, gap: 1.1, bounty: 3 },
@@ -14,6 +19,20 @@ const WAVES = [
   { count: 24, hp: 85, speed: 80, gap: 0.7, bounty: 6 },
   { count: 18, hp: 120, speed: 76, gap: 0.7, bounty: 7, boss: { hp: 500, speed: 40, bounty: 60 } },
 ];
+
+// Endless nights rotate a deterministic counter-modifier every three levels:
+// Swift nights favor fast Lamp/Flare fire; Armored nights reward Beacons (which
+// ignore moth armor); Dense nights multiply targets for Flare splash.
+const ENDLESS_MODS = [
+  { id: 'swift', label: 'Swift night', blurb: 'faster, frailer moths', speed: 1.2, hp: 0.95, count: 1, gap: 0.92, bounty: 1, armor: 0 },
+  { id: 'armored', label: 'Armored night', blurb: 'moths gain 3 armor; Beacons ignore it', speed: 1, hp: 1.08, count: 1, gap: 1, bounty: 1.1, armor: 3 },
+  { id: 'dense', label: 'Dense night', blurb: 'more, softer moths for Flare splash', speed: 0.95, hp: 0.82, count: 1.4, gap: 0.9, bounty: 0.9, armor: 0 },
+];
+const NEUTRAL_MOD = { id: 'none', label: '', blurb: '', speed: 1, hp: 1, count: 1, gap: 1, bounty: 1, armor: 0 };
+export function nightModifier(level) {
+  if (level <= WAVES.length) return NEUTRAL_MOD;
+  return ENDLESS_MODS[(level - WAVES.length - 1) % ENDLESS_MODS.length];
+}
 
 const SEGMENTS = [];
 let PATH_LEN = 0;
@@ -39,11 +58,32 @@ export function pointAt(d) {
 }
 
 const farmLevel = (s) => Math.max(1, s.cleared);
-const nextLevel = (s) => Math.min(WAVES.length, s.cleared + 1);
+const nextLevel = (s) => Math.max(1, s.cleared + 1);
 const upgradeCost = (tower) => 18 + 10 * tower.level;
 
+// Campaign waves are fixed (and tested). After wave 5 the night keeps going:
+// scaling counts / hp / speed and a boss every fifth night, so towers capped
+// at level 5 eventually lose the race — the ladder is the score.
+export function waveFor(level) {
+  if (level <= WAVES.length) return WAVES[level - 1];
+  const n = level - WAVES.length;
+  const mod = nightModifier(level);
+  return {
+    count: Math.min(80, Math.round((16 + n * 2) * mod.count)),
+    hp: Math.round(130 * Math.pow(1.2, n - 1) * mod.hp),
+    speed: Math.min(150, Math.round((72 + n * 4) * mod.speed)),
+    gap: Math.max(0.5, (0.72 - n * 0.015) * mod.gap),
+    bounty: Math.round((7 + n * 2) * mod.bounty),
+    modifier: mod,
+    boss: level % 5 === 0
+      ? { hp: Math.round(480 * Math.pow(1.28, n)), speed: 42, bounty: 50 + n * 8 }
+      : undefined,
+  };
+}
+
 function makeWave(level, mode) {
-  const w = WAVES[level - 1];
+  const w = waveFor(level);
+  const mod = w.modifier || NEUTRAL_MOD;
   const farming = mode === 'farm';
   const q = [];
   for (let i = 0; i < w.count; i++) {
@@ -52,14 +92,15 @@ function makeWave(level, mode) {
       hp: w.hp,
       speed: w.speed,
       kind: 'moth',
+      armor: mod.armor,
       bounty: farming ? Math.max(1, Math.ceil(w.bounty * 0.5)) : w.bounty,
     });
   }
   if (w.boss) {
-    q.push({ t: 1.5, hp: w.boss.hp, speed: w.boss.speed, kind: 'boss', bounty: w.boss.bounty });
+    q.push({ t: 1.5, hp: w.boss.hp, speed: w.boss.speed, kind: 'boss', armor: mod.armor, bounty: w.boss.bounty });
   }
   q.sort((a, b) => a.t - b.t);
-  return { level, mode, q, i: 0, t: 0, enemies: [], baseHp: BASE_HP, baseMax: BASE_HP, nextId: 1 };
+  return { level, mode, modifier: mod.id, modifierLabel: mod.label, q, i: 0, t: 0, enemies: [], baseHp: BASE_HP, baseMax: BASE_HP, nextId: 1 };
 }
 
 export function create() {
@@ -88,7 +129,9 @@ function endWave(s, survived) {
       const bonus = 10 + 5 * a.level;
       s.motes += bonus;
       s.stats.clears++;
-      s.last = `Wave ${a.level} cleared (+${bonus} motes). Push wave ${nextLevel(s)} or farm.`;
+      s.last = a.level === WAVES.length
+        ? `Night ${a.level} cleared (+${bonus} motes). Endless nights unlocked — push on.`
+        : `Wave ${a.level} cleared (+${bonus} motes). Push wave ${nextLevel(s)} or farm.`;
     } else {
       s.stats.fails++;
       s.last = `Wave ${a.level} failed — the moths reached the core. Back to farming.`;
@@ -107,7 +150,7 @@ function tick(s) {
   a.t += DT;
   while (a.i < a.q.length && a.q[a.i].t <= a.t) {
     const e = a.q[a.i++];
-    a.enemies.push({ id: a.nextId++, hp: e.hp, max: e.hp, speed: e.speed, d: 0, kind: e.kind, bounty: e.bounty });
+    a.enemies.push({ id: a.nextId++, hp: e.hp, max: e.hp, speed: e.speed, d: 0, kind: e.kind, armor: e.armor || 0, bounty: e.bounty });
   }
   for (const e of a.enemies) e.d += e.speed * DT;
 
@@ -129,14 +172,32 @@ function tick(s) {
     if (!best) continue;
     tw.cd = def.cd;
     const hit = def.dmg * Math.pow(def.growth, tw.level - 1);
-    best.hp -= best.kind === 'boss' ? Math.max(1, hit - 10) : hit;
-    if (best.hp <= 0) {
-      a.enemies.splice(a.enemies.indexOf(best), 1);
-      s.motes += best.bounty;
-      s.stats.kills++;
-      s.last = best.kind === 'boss'
-        ? `The boss moth dissolved (+${best.bounty} motes).`
-        : `Moth felled (+${best.bounty} motes).`;
+    const origin = pointAt(best.d);
+    const targets = [{ e: best, dmg: hit }];
+    if (def.splash) {
+      for (const e of a.enemies) {
+        if (e === best || e.d >= PATH_LEN) continue;
+        const p = pointAt(e.d);
+        if (Math.hypot(p.x - origin.x, p.y - origin.y) <= def.splash) targets.push({ e, dmg: hit * 0.55 });
+      }
+    }
+    for (const { e, dmg } of targets) {
+      if (e.hp <= 0) continue;
+      // Bosses keep their flat 10 armor. Armored-night moths carry lighter
+      // armor that Beacons (the heavy anti-armor tower) ignore entirely.
+      let hit = dmg;
+      if (e.kind === 'boss') hit = Math.max(1, hit - 10);
+      else if (e.armor && tw.type !== 'beacon') hit = Math.max(1, hit - e.armor);
+      e.hp -= hit;
+      if (e.hp <= 0) {
+        const i = a.enemies.indexOf(e);
+        if (i >= 0) a.enemies.splice(i, 1);
+        s.motes += e.bounty;
+        s.stats.kills++;
+        s.last = e.kind === 'boss'
+          ? `The boss moth dissolved (+${e.bounty} motes).`
+          : `Moth felled (+${e.bounty} motes).`;
+      }
     }
   }
 
@@ -183,7 +244,6 @@ export function advance(state, seconds, opts = {}) {
 
 export function push(state) {
   const target = nextLevel(state);
-  if (state.cleared >= WAVES.length) return false;
   if (state.mode === 'push' && state.active) return false;
   state.mode = 'push';
   state.active = makeWave(target, 'push');
@@ -222,7 +282,7 @@ export function fitTower(state, socketIndex, type) {
 
 export function upgrade(state, socketIndex) {
   const sock = state.sockets[socketIndex];
-  if (!sock || !sock.tower || sock.tower.level >= 3) return false;
+  if (!sock || !sock.tower || sock.tower.level >= MAX_TOWER_LEVEL) return false;
   const cost = upgradeCost(sock.tower);
   if (state.motes < cost) return false;
   state.motes -= cost;
@@ -253,6 +313,8 @@ export const game = {
   mount,
   snapshot,
   rewardStudy,
+  waveFor,
+  nightModifier,
 };
 
 export function mount(root, state, { changed } = {}) {
@@ -274,20 +336,11 @@ export function mount(root, state, { changed } = {}) {
       <div class="mtl-map">
         <svg viewBox="0 0 800 320" role="img" aria-label="Mothlight map: one winding path from the dark woods to the lantern core">
           <defs>
-            <linearGradient id="mtl-bg" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#101a3d"/><stop offset="1" stop-color="#1d2b52"/>
-            </linearGradient>
             <linearGradient id="mtl-trail" x1="0" y1="0" x2="1" y2="0">
               <stop offset="0" stop-color="#4a5a8a"/><stop offset="1" stop-color="#8f7cc9"/>
             </linearGradient>
             <radialGradient id="mtl-glow"><stop offset="0" stop-color="#ffd978" stop-opacity=".9"/><stop offset="1" stop-color="#ffd978" stop-opacity="0"/></radialGradient>
           </defs>
-          <rect x="0" y="0" width="800" height="320" rx="18" fill="url(#mtl-bg)"/>
-          <g class="mtl-stars" aria-hidden="true">
-            <circle cx="90" cy="50" r="2"/><circle cx="210" cy="36" r="1.5"/><circle cx="360" cy="55" r="2"/>
-            <circle cx="540" cy="40" r="1.5"/><circle cx="690" cy="66" r="2"/><circle cx="740" cy="240" r="1.5"/>
-            <circle cx="60" cy="120" r="1.5"/><circle cx="470" cy="150" r="1.2"/>
-          </g>
           <path class="mtl-trail-glow" d="${PATH.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ')}"/>
           <path class="mtl-trail" d="${PATH.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ')}"/>
           <g class="mtl-base" aria-hidden="true">
@@ -296,8 +349,8 @@ export function mount(root, state, { changed } = {}) {
             <circle cx="748" cy="146" r="13" fill="#ffd978" class="mtl-core"/>
           </g>
           <g data-sockets-mark aria-hidden="true">
-            <circle class="mtl-pad" cx="295" cy="258" r="24"/>
-            <circle class="mtl-pad" cx="525" cy="258" r="24"/>
+            <circle class="mtl-pad" cx="295" cy="258" r="28"/>
+            <circle class="mtl-pad" cx="525" cy="258" r="28"/>
           </g>
           <g data-towers></g>
           <g data-enemies></g>
@@ -311,6 +364,7 @@ export function mount(root, state, { changed } = {}) {
             <button type="button" class="mtl-btn mtl-farm" data-farm>Farm wave 1</button>
           </div>
           <p class="mtl-hint" data-hint>Clear wave 1, then choose: push deeper or farm safe motes.</p>
+          <p class="mtl-preview" data-preview></p>
           <p class="mtl-log" data-log aria-live="polite"></p>
         </section>
         <section class="mtl-sockets" aria-label="Tower sockets">
@@ -323,7 +377,8 @@ export function mount(root, state, { changed } = {}) {
   const $ = (sel) => root.querySelector(sel);
   const el = {
     motes: $('[data-motes]'), wave: $('[data-wave]'), mode: $('[data-mode]'), core: $('[data-core]'),
-    push: $('[data-push]'), farmBtn: $('[data-farm]'), hint: $('[data-hint]'), log: $('[data-log]'),
+    push: $('[data-push]'), farmBtn: $('[data-farm]'), hint: $('[data-hint]'), preview: $('[data-preview]'),
+    log: $('[data-log]'), svg: $('.mtl-map svg'),
     cards: $('[data-cards]'), towers: $('[data-towers]'), enemies: $('[data-enemies]'),
     coreDot: $('.mtl-core'), baseGlow: $('.mtl-base-glow'),
   };
@@ -337,17 +392,35 @@ export function mount(root, state, { changed } = {}) {
       <div class="mtl-card-actions">
         <button type="button" class="mtl-btn mtl-small" data-build="lamp">Lamp 22</button>
         <button type="button" class="mtl-btn mtl-small" data-build="beacon">Beacon 34</button>
+        <button type="button" class="mtl-btn mtl-small" data-build="flare">Flare 28</button>
         <button type="button" class="mtl-btn mtl-small mtl-up" data-upgrade>Upgrade</button>
       </div>`;
     const refs = {
       status: card.querySelector('[data-status]'),
       lamp: card.querySelector('[data-build="lamp"]'),
       beacon: card.querySelector('[data-build="beacon"]'),
+      flare: card.querySelector('[data-build="flare"]'),
       up: card.querySelector('[data-upgrade]'),
     };
-    refs.lamp.addEventListener('click', () => { if (fitTower(state, i, 'lamp')) { notify(); render(); } });
-    refs.beacon.addEventListener('click', () => { if (fitTower(state, i, 'beacon')) { notify(); render(); } });
-    refs.up.addEventListener('click', () => { if (upgrade(state, i)) { notify(); render(); } });
+    const buy = (type) => {
+      if (fitTower(state, i, type)) {
+        sound('buy');
+        pop(refs[type]);
+        notify();
+        render();
+      } else sound('tap');
+    };
+    refs.lamp.addEventListener('click', () => buy('lamp'));
+    refs.beacon.addEventListener('click', () => buy('beacon'));
+    refs.flare.addEventListener('click', () => buy('flare'));
+    refs.up.addEventListener('click', () => {
+      if (upgrade(state, i)) {
+        sound('upgrade');
+        pop(refs.up);
+        notify();
+        render();
+      } else sound('tap');
+    });
     el.cards.appendChild(card);
     return refs;
   });
@@ -355,15 +428,80 @@ export function mount(root, state, { changed } = {}) {
   const socketGroups = state.sockets.map((_, i) => {
     const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     g.setAttribute('transform', `translate(${SOCKETS[i].x} ${SOCKETS[i].y})`);
-    g.innerHTML = '<circle class="mtl-tower-halo" r="34"/><circle class="mtl-tower-body" r="16"/><circle class="mtl-tower-lamp" r="7"/>';
+    g.innerHTML = '<circle class="mtl-tower-halo" r="38"/><circle class="mtl-tower-body" r="19"/><circle class="mtl-tower-lamp" r="9"/>';
     el.towers.appendChild(g);
     return g;
   });
 
   const enemyNodes = new Map();
 
-  el.push.addEventListener('click', () => { if (push(state)) { notify(); render(); } });
-  el.farmBtn.addEventListener('click', () => { if (farm(state)) { notify(); render(); } });
+  // Render-side diffing for juice: the simulation stays pure and deterministic;
+  // the view notices kills/leaks/clears between frames and adds feedback.
+  let prevFx = null;
+  function emitFx(a) {
+    const stats = state.stats;
+    const prev = prevFx;
+    if (prev) {
+      const kills = stats.kills - prev.kills;
+      const leaks = stats.leaks - prev.leaks;
+      const clears = stats.clears - prev.clears;
+      const fails = stats.fails - prev.fails;
+      const sameWave = prev.wave === a;
+      if (sameWave && a) {
+        let shown = 0;
+        for (const e of a.enemies) {
+          const old = prev.enemies.get(e.id);
+          if (old && e.hp < old.hp - 0.5 && shown < 3) {
+            const p = pointAt(e.d);
+            floatText(el.svg, p.x, p.y - 16, String(Math.max(1, Math.round(old.hp - e.hp))), { size: 11, color: '#ffe6a3', dur: 620 });
+            shown++;
+          }
+        }
+        if (kills > 0) {
+          const live = new Set(a.enemies.map(e => e.id));
+          let bursts = 0;
+          for (const [id, old] of prev.enemies) {
+            if (live.has(id) || old.d >= PATH_LEN) continue;
+            burst(el.svg, old.x, old.y, { color: old.kind === 'boss' ? '#ff7ab8' : '#ffe6a3', count: old.kind === 'boss' ? 14 : 6, spread: old.kind === 'boss' ? 58 : 30 });
+            if (bursts < 2) floatText(el.svg, old.x, old.y - 10, `+${old.bounty}`, { size: 12, color: '#ffe08a' });
+            bursts++;
+          }
+          sound('hit');
+        }
+        const bossNow = a.enemies.some(e => e.kind === 'boss');
+        if (bossNow && !prev.boss) sound('boss');
+      }
+      if (leaks > 0) {
+        sound('hurt');
+        shake(root);
+        floatText(el.svg, 748, 120, `-${leaks}`, { size: 16, color: '#ff8a8a' });
+      }
+      if (clears > 0) {
+        sound('clear');
+        burst(el.svg, 748, 146, { color: '#ffe08a', count: 10, spread: 54 });
+        floatText(el.svg, 748, 112, 'Night cleared', { size: 13, color: '#b5d3ad', dur: 1200 });
+      }
+      if (fails > 0) { sound('fail'); shake(root); }
+    }
+    prevFx = {
+      wave: a,
+      kills: stats.kills, leaks: stats.leaks, clears: stats.clears, fails: stats.fails,
+      boss: Boolean(a?.enemies.some(e => e.kind === 'boss')),
+      enemies: new Map((a?.enemies || []).map(e => {
+        const p = pointAt(e.d);
+        return [e.id, { hp: e.hp, d: e.d, x: p.x, y: p.y, kind: e.kind, bounty: e.bounty }];
+      })),
+    };
+  }
+
+  el.push.addEventListener('click', () => {
+    if (push(state)) { sound('tap'); pop(el.push); notify(); render(); }
+    else sound('tap');
+  });
+  el.farmBtn.addEventListener('click', () => {
+    if (farm(state)) { sound('buy'); pop(el.farmBtn); notify(); render(); }
+    else sound('tap');
+  });
 
   function render() {
     const a = state.active;
@@ -375,17 +513,22 @@ export function mount(root, state, { changed } = {}) {
     el.core.classList.toggle('mtl-hurt', !!a && a.baseHp <= 6);
 
     const allClear = state.cleared >= WAVES.length;
-    el.push.textContent = allClear ? 'All waves cleared' : `Push wave ${nextLevel(state)}`;
-    el.push.disabled = allClear || (state.mode === 'push' && !!state.active);
+    const target = nextLevel(state);
+    const preview = waveFor(target);
+    el.push.textContent = allClear ? `Push endless ${target}` : `Push wave ${target}`;
+    el.push.disabled = state.mode === 'push' && !!state.active;
     el.farmBtn.textContent = state.mode === 'farm' ? `Farming wave ${farmLevel(state)}` : `Fall back to farm`;
     el.farmBtn.disabled = state.mode === 'farm';
-    el.hint.textContent = allClear
-      ? 'Every wave is cleared. Farm forever, or upgrade toward a perfect defense.'
-      : nextLevel(state) === 5
-        ? 'Boss moth: armored and fatal if it reaches the core. Beacons target it first.'
-        : state.mode === 'push'
-          ? 'Push in progress: leaks cost core health. Fall back before the core breaks.'
-          : `Farm pays half bounty. Push wave ${nextLevel(state)} to clear it and raise the farm tier.`;
+    const modNote = preview.modifier?.id && preview.modifier.id !== 'none'
+      ? ` · ${preview.modifier.label}: ${preview.modifier.blurb}` : '';
+    el.preview.textContent = `Next wave ${target}: ${preview.count} moths${preview.boss ? ' + boss' : ''} · ${preview.hp} hp each · ${preview.bounty} motes bounty${modNote}`;
+    el.hint.textContent = target === 5
+      ? 'Boss moth: armored and fatal if it reaches the core. Beacons target it first.'
+      : state.mode === 'push'
+        ? 'Push in progress: leaks cost core health. Fall back before the core breaks.'
+        : allClear
+          ? `Endless night ${target} — push for a new best, or farm wave ${farmLevel(state)} for steady motes.`
+          : `Farm pays half bounty. Push wave ${target} to clear it and raise the farm tier.`;
     if (el.log.textContent !== state.last) el.log.textContent = state.last || '';
 
     if (a) {
@@ -399,22 +542,23 @@ export function mount(root, state, { changed } = {}) {
       const refs = cardRefs[i];
       const tw = sock.tower;
       refs.status.textContent = tw
-        ? `${TOWERS[tw.type].label} · level ${tw.level} · ${Math.round(TOWERS[tw.type].dmg * Math.pow(TOWERS[tw.type].growth, tw.level - 1))} dmg / ${TOWERS[tw.type].cd}s`
-        : 'Empty — choose a Lamp (fast) or Beacon (heavy).';
+        ? `${TOWERS[tw.type].label} · level ${tw.level} · ${Math.round(TOWERS[tw.type].dmg * Math.pow(TOWERS[tw.type].growth, tw.level - 1))} dmg / ${TOWERS[tw.type].cd}s${TOWERS[tw.type].splash ? ' · splash' : ''}`
+        : 'Empty — Lamp (fast), Beacon (heavy), or Flare (splash).';
       refs.lamp.disabled = tw?.type === 'lamp' || state.motes < TOWERS.lamp.cost;
       refs.beacon.disabled = tw?.type === 'beacon' || state.motes < TOWERS.beacon.cost;
-      refs.up.disabled = !tw || tw.level >= 3 || state.motes < upgradeCost(tw);
-      refs.up.textContent = !tw ? 'Upgrade' : tw.level >= 3 ? 'Max level' : `Upgrade ${upgradeCost(tw)}`;
+      refs.flare.disabled = tw?.type === 'flare' || state.motes < TOWERS.flare.cost;
+      refs.up.disabled = !tw || tw.level >= MAX_TOWER_LEVEL || state.motes < upgradeCost(tw);
+      refs.up.textContent = !tw ? 'Upgrade' : tw.level >= MAX_TOWER_LEVEL ? 'Max level' : `Upgrade ${upgradeCost(tw)}`;
       const g = socketGroups[i];
       g.style.display = tw ? '' : 'none';
       if (tw) {
         const def = TOWERS[tw.type];
         g.querySelector('.mtl-tower-halo').setAttribute('fill', def.color);
         g.querySelector('.mtl-tower-halo').setAttribute('opacity', '0.16');
-        g.querySelector('.mtl-tower-body').setAttribute('fill', tw.type === 'lamp' ? '#7a5a1f' : '#1d5f52');
+        g.querySelector('.mtl-tower-body').setAttribute('fill', tw.type === 'lamp' ? '#7a5a1f' : tw.type === 'flare' ? '#7a3b1f' : '#1d5f52');
         g.querySelector('.mtl-tower-body').setAttribute('stroke', def.color);
         g.querySelector('.mtl-tower-lamp').setAttribute('fill', def.color);
-        g.querySelector('.mtl-tower-lamp').setAttribute('r', String(5 + tw.level * 2));
+        g.querySelector('.mtl-tower-lamp').setAttribute('r', String(6 + tw.level * 2));
       }
     });
 
@@ -432,7 +576,7 @@ export function mount(root, state, { changed } = {}) {
         const p = pointAt(e.d);
         node.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`);
         const boss = e.kind === 'boss';
-        const r = boss ? 13 : 6;
+        const r = boss ? 16 : 9;
         const hp = Math.max(0.12, e.hp / e.max);
         node.querySelector('.mtl-moth').setAttribute('r', String(r * (0.72 + 0.28 * hp)));
         node.querySelector('.mtl-moth').setAttribute('fill', boss ? '#ff7ab8' : hp > 0.55 ? '#ffe6a3' : '#ff9d5c');
@@ -443,6 +587,7 @@ export function mount(root, state, { changed } = {}) {
     for (const [id, node] of enemyNodes) {
       if (!live.has(id)) { node.remove(); enemyNodes.delete(id); }
     }
+    emitFx(a);
   }
 
   render();

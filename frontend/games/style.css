@@ -23,8 +23,11 @@ button:disabled { cursor: default; color: var(--muted); opacity: .72; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .lab { width: min(100%, 58rem); margin: 0 auto; padding: 1rem clamp(.75rem, 4vw, 2rem) calc(6.5rem + env(safe-area-inset-bottom)); }
 .lab-header, .lab-brand, .lab-heading { display: flex; justify-content: space-between; align-items: center; gap: .65rem; }
-.lab-header { margin-bottom: 1rem; }
-.lab-brand { justify-content: flex-start; }
+.lab-header { margin-bottom: 1rem; flex-wrap: wrap; }
+.lab-brand { justify-content: flex-start; min-width: 0; }
+.lab-header-actions { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; justify-content: flex-end; }
+.lab-sound { min-height: 44px; padding: .4rem .7rem; font-size: .78rem; white-space: nowrap; touch-action: manipulation; }
+.lab-sound[aria-pressed="false"] { color: var(--muted); border-style: dashed; }
 .lab-mark { display: grid; place-items: center; min-width: 2.6rem; aspect-ratio: 1; border: 1px solid var(--line); background: var(--surface); border-radius: 13px; color: var(--accent); }
 .lab-mark svg { width: 1.8rem; }
 .lab-header h1 { font-size: 1.3rem; letter-spacing: -.05em; }
@@ -59,4 +62,15 @@ button:disabled { cursor: default; color: var(--muted); opacity: .72; }
 .lab-tabs button { display: flex; gap: .25rem; flex-direction: column; align-items: center; justify-content: center; color: var(--muted); font-size: .78rem; padding: .4rem .15rem; background: transparent; border-color: transparent; }
 .lab-tabs button[aria-current] { color: var(--accent); background: #263b49; border-color: var(--line); font-weight: 750; }
 .lab-tabs svg { width: 1.35rem; height: 1.35rem; stroke: currentColor; fill: none; stroke-width: 1.55; stroke-linejoin: round; stroke-linecap: round; }
+.lab-fx { pointer-events: none; }
+.lab-float { font: 700 15px/1 ui-sans-serif, system-ui, sans-serif; paint-order: stroke fill; stroke: #10151b; stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.lab-spark { pointer-events: none; }
+.is-shaking { animation: lab-shake .22s linear; }
+@keyframes lab-shake {
+  20% { transform: translate(-2px, 1px); }
+  40% { transform: translate(2px, -1px); }
+  60% { transform: translate(-1px, -1px); }
+  80% { transform: translate(1px, 1px); }
+}
+@media (prefers-reduced-motion: reduce) { .is-shaking { animation: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

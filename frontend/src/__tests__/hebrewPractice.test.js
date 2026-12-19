@@ -1,25 +1,39 @@
 import { describe, expect, it } from 'vitest'
 import { gradePracticeAnswer } from '../components/HebrewLessonView'
 import { getAuthoritativeCorrect } from '../components/HebrewQuiz'
-import { stageAttempt, takeLessonVisit } from '../lib/hebrew-practice-order'
+import { stageAttempt } from '../lib/hebrew-practice-order'
 
 describe('Hebrew staged practice order', () => {
-  it('rotates the opening pair on revisit and walks through fresh cues on retry', () => {
+  it('draws a fresh random pair without repeating inside the attempt', () => {
     const pool = [11, 12, 13, 14, 15]
-    const backing = new Map()
-    const storage = { getItem: key => backing.get(key), setItem: (key, value) => backing.set(key, value) }
-    const first = takeLessonVisit('bet', storage)
-    expect(stageAttempt(pool, first, 0)).toEqual([11, 12])
-    expect(stageAttempt(pool, first, 1)).toEqual([13, 14])
-    const revisit = takeLessonVisit('bet', storage)
-    expect(stageAttempt(pool, revisit, 0)).toEqual([13, 14])
-    expect(takeLessonVisit('aleph', storage)).toBe(0)
+    for (let i = 0; i < 50; i++) {
+      const attempt = stageAttempt(pool)
+      expect(attempt).toHaveLength(2)
+      expect(new Set(attempt).size).toBe(2)
+      for (const item of attempt) expect(pool).toContain(item)
+    }
   })
 
-  it('does not duplicate items in a short stage', () => {
-    expect(stageAttempt([], 1, 1)).toEqual([])
-    expect(stageAttempt([11], 1, 1)).toEqual([11])
-    expect(stageAttempt([11, 12], 1, 0)).toEqual([12, 11])
+  it('is deterministic for the same RNG and varies across seeds', () => {
+    const pool = [11, 12, 13, 14, 15]
+    expect(stageAttempt(pool, 2, () => 0)).toEqual(stageAttempt(pool, 2, () => 0))
+    expect(stageAttempt(pool, 2, () => 0)).not.toEqual(stageAttempt(pool, 2, () => 0.9999))
+  })
+
+  it('covers every position over many draws (no fixed rotation)', () => {
+    const pool = [11, 12, 13, 14, 15]
+    const seen = new Set()
+    for (let i = 0; i < 200; i++) {
+      for (const item of stageAttempt(pool, 1)) seen.add(item)
+    }
+    expect(seen).toEqual(new Set(pool))
+  })
+
+  it('handles short and empty pools', () => {
+    expect(stageAttempt([])).toEqual([])
+    expect(stageAttempt([11])).toEqual([11])
+    const pair = stageAttempt([11, 12])
+    expect(pair.sort()).toEqual([11, 12])
   })
 })
 

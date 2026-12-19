@@ -1,13 +1,16 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { firstLetterMask, fadeMask, PREVIEW_LEVELS } from '../lib/previewMask'
 import { parseRef, canonicalBookId } from '../bookNames'
 import { ScriptureMarkdown } from '../lib/scripture-markdown'
 import { fetchAudioUrl, playUrl } from '../lib/audio-pool'
+import { containsHebrew } from '../lib/hebrew-utils'
+import HebrewCardVisual from './HebrewCardVisual'
 import {
   ANSWER_MODES,
   answerModeForQuestion,
   getChoiceFeedback,
   getChoiceIndex,
+  shuffled,
 } from '../lib/quiz-grading'
 
 /**
@@ -79,8 +82,11 @@ function VerseCardRenderer({ card, showAnswer, preview, onPreviewChange }) {
   const fullText = text || card.data?.text_english || ''
   const mode = preview?.mode || 'none'
   const level = preview?.level ?? 100
-
-  const renderPreview = () => {
+  // Random subset per presentation: a fresh draw on each visit reshuffles
+  // WHICH words the level reveals (the count — and therefore the FSRS cap —
+  // is unchanged). Stable while rating so the hint never moves mid-answer.
+  const [shuffleKey, setShuffleKey] = useState(0)
+  const previewText = useMemo(() => {
     if (mode === 'full_text') return fullText
     if (mode === 'fade_words') return fadeMask(fullText, level)
     if (mode === 'first_letters') {
@@ -88,7 +94,10 @@ function VerseCardRenderer({ card, showAnswer, preview, onPreviewChange }) {
       return firstLetterMask(fullText, level)
     }
     return ''
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card?.id, refStr, mode, level, shuffleKey])
+
+  const renderPreview = () => previewText
 
   return (
     <div className="text-center">
@@ -132,6 +141,12 @@ function VerseCardRenderer({ card, showAnswer, preview, onPreviewChange }) {
                   {l}%
                 </button>
               ))}
+              <button onClick={(e) => { e.stopPropagation(); setShuffleKey(k => k + 1) }}
+                title="New random hints — reshuffles WHICH words this level reveals"
+                aria-label="New random hints"
+                className="px-2 py-0.5 rounded text-[10px] cursor-pointer transition-colors text-neutral-400 border border-transparent hover:border-neutral-300 dark:hover:border-neutral-600">
+                🎲
+              </button>
             </div>
           )}
           {renderPreview() ? (
@@ -277,6 +292,7 @@ function VocabCardRenderer({ card, showAnswer, hebrewOnly }) {
           {respelling && <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium mt-0.5">[{respelling}] 🔊</p>}
           {mouthHint && <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1">💡 {mouthHint}</p>}
           {lemma && <p className="text-[10px] text-neutral-400 mt-1">Strong's: {lemma}</p>}
+          {isHebrew && <HebrewCardVisual word={card.data?.headword || word} gloss={definition} nodeId={card.data?.node_id} />}
         </div>
       )}
     </div>
@@ -287,8 +303,17 @@ function VocabCardRenderer({ card, showAnswer, hebrewOnly }) {
 // Front: show multiple-choice question
 // Back: show correct answer + explanation
 function DrillCardRenderer({ card, showAnswer, onAnswer, answerState }) {
-  const { question, options, correct, explanation, hebrew_word } = card.data || {}
-  const opts = Array.isArray(options) ? options : (typeof options === 'string' ? JSON.parse(options || '[]') : [])
+  const { question, options, correct, explanation, hebrew_word, hebrew_context, hebrew_example, visual } = card.data || {}
+  const hasHebrewInPrompt = containsHebrew(question) || (Array.isArray(options) ? options.some(containsHebrew) : containsHebrew(options))
+  // Backend attaches these only when the prompt AND the correct answer are
+  // Hebrew-free, so showing them cannot leak — they are context, not answers.
+  const contextLine = !hasHebrewInPrompt && (hebrew_example || hebrew_context) ? (hebrew_example || hebrew_context) : ''
+  const baseOpts = Array.isArray(options) ? options : (typeof options === 'string' ? JSON.parse(options || '[]') : [])
+  // Shuffle answer order per presentation so position can't be memorized.
+  // Grading resolves the stored answer TEXT against these same options, and
+  // the server grades text order-independently — safe to reorder freely.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const opts = useMemo(() => shuffled(baseOpts), [card?.id])
   const answerMode = answerModeForQuestion({ ...card.data, options: opts })
   const isChoiceQuestion = answerMode === ANSWER_MODES.CHOICE_INDEX && opts.length > 0
   const hasAnswerKey = correct !== undefined && correct !== null && correct !== ''
@@ -319,6 +344,11 @@ function DrillCardRenderer({ card, showAnswer, onAnswer, answerState }) {
       )}
 
       <p className="text-sm font-medium text-neutral-800 dark:text-neutral-200 mb-3">{question || ''}</p>
+      {contextLine && !showAnswer && (
+        <p lang="he" dir="rtl" className="mb-3 rounded-lg bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900 px-3 py-2 text-right text-xl leading-relaxed font-hebrew-biblical text-neutral-800 dark:text-neutral-200">
+          {contextLine}
+        </p>
+      )}
 
       {showAnswer ? (
         <div className="space-y-2">
@@ -381,12 +411,13 @@ function DrillCardRenderer({ card, showAnswer, onAnswer, answerState }) {
               {explanation}
             </p>
           )}
+          {visual && <HebrewCardVisual {...visual} />}
         </div>
       ) : (
         <div className="space-y-1.5">
           {isChoiceQuestion && opts.map((opt, i) => (
             <button type="button" key={i}
-              onClick={(event) => { event.stopPropagation(); setAnswer(i) }}
+              onClick={(event) => { event.stopPropagation(); setAnswer(opt) }}
               className={`w-full text-left px-3 py-2 rounded-lg text-sm border transition-colors ${
                 getChoiceIndex(answer, opts) === i
                   ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300'

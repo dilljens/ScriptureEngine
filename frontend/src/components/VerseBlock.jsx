@@ -264,7 +264,10 @@ function ConnectionPanel({ extraConnections, tskRefs, navigateToRef }) {
   )
 }
 
-export default function VerseBlock({ verse, toggles, poetryMode, chiasms, highlights, footnotes, tskRefs, wordData, extraConnections, displayLang, showTranslit, showEnglish, hebrewDisplayMode = 'reading' }) {
+export default function VerseBlock({ verse, verseId, toggles, poetryMode, chiasms, highlights, footnotes, tskRefs, wordData, extraConnections, displayLang, showTranslit, showEnglish, hebrewDisplayMode = 'reading' }) {
+  // Stable ref id for word popups / read-along. Chapter API verse objects
+  // carry only a verse number, so ChapterView passes the full book.chapter.verse.
+  const resolvedVerseId = verseId ?? verse.id ?? `${verse.verse}`
   // Transliteration scheme preference
   let translitScheme = 'simple'
   try {
@@ -296,7 +299,7 @@ export default function VerseBlock({ verse, toggles, poetryMode, chiasms, highli
   // Listen for word click events to show WordPopup
   useEffect(() => {
     const handler = (e) => {
-      if (e.detail.verseId === verse.id) {
+      if (e.detail.verseId === resolvedVerseId) {
         // Fetch read-along data for word audio
         fetch(`/api/v1/read-along/${e.detail.verseId}`)
           .then(r => r.ok ? r.json() : null)
@@ -307,7 +310,7 @@ export default function VerseBlock({ verse, toggles, poetryMode, chiasms, highli
     }
     window.addEventListener('word-click', handler)
     return () => window.removeEventListener('word-click', handler)
-  }, [verse.id])
+  }, [resolvedVerseId])
 
   // Navigate to a verse reference (left click = current tab, Ctrl+click = new tab)
   const navigateToRef = (targetVerse, e) => {
@@ -392,6 +395,7 @@ export default function VerseBlock({ verse, toggles, poetryMode, chiasms, highli
     // ── SCHOLAR MODE: Strong's, morph codes, root highlighting ──
     if (hebrewDisplayMode === 'scholar') {
       return (
+        <>
         <div className={`mb-0.5 ${isHighlighted ? 'ring-2 ring-amber-400 dark:ring-amber-600 rounded-sm p-1.5 ml-0' : ''}`}>
           <div className="flex items-start gap-1">
             <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-mono select-none mt-0.5 shrink-0">{verse.verse}</span>
@@ -416,7 +420,7 @@ export default function VerseBlock({ verse, toggles, poetryMode, chiasms, highli
                   return (
                     <span key={i} className="inline-flex flex-col items-center mx-1 align-top group cursor-pointer"
                       onClick={() => window.dispatchEvent(new CustomEvent('word-click', {
-                        detail: { verseId: verse.id, wordIndex: i, word: wordClean, morph: wordMorph, strongs: wordStrongs, root: wordRoot, english: wordEnglish, transliteration: wordTranslit }
+                        detail: { verseId: resolvedVerseId, wordIndex: i, word: wordClean, morph: wordMorph, strongs: wordStrongs, root: wordRoot, english: wordEnglish, transliteration: wordTranslit }
                       }))}>
                       {/* Hebrew with Strong's superscript */}
                       <span className="font-hebrew-biblical text-lg leading-relaxed relative">
@@ -442,6 +446,10 @@ export default function VerseBlock({ verse, toggles, poetryMode, chiasms, highli
             </div>
           </div>
         </div>
+        {wordPopupData && (
+          <WordPopup data={wordPopupData} onClose={() => setWordPopupData(null)} readAlongData={readAlongCache} />
+        )}
+        </>
       )
     }
 
@@ -483,7 +491,7 @@ export default function VerseBlock({ verse, toggles, poetryMode, chiasms, highli
                       onClick={() => {
                         window.dispatchEvent(new CustomEvent('word-click', {
                           detail: {
-                            verseId: verse.id, wordIndex: i, word: wordClean,
+                            verseId: resolvedVerseId, wordIndex: i, word: wordClean,
                             transliteration: wordTranslit, english: wordEnglish,
                             definition: wordDef, lemma: wordLemma, morph: wordMorph,
                             pos: pos, root: wordRoot, gematria: wordGematria,

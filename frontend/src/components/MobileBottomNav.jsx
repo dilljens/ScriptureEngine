@@ -23,19 +23,19 @@ export default function MobileBottomNav({ activeTab, onTab, visible = true }) {
             onClick={() => onTab(tab.id)}
             aria-label={tab.label}
             aria-current={activeTab === tab.id ? 'page' : undefined}
-            className={`pressable flex flex-col items-center justify-center flex-1 h-full text-[11px] font-medium transition-colors cursor-pointer min-w-0 px-0.5
+            className={`pressable flex flex-col items-center justify-center flex-1 h-full text-[10px] min-[380px]:text-[11px] font-medium transition-colors cursor-pointer min-w-0 px-0.5
               ${activeTab === tab.id
                 ? 'text-blue-600 dark:text-blue-400'
                 : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200'}`}
           >
-            <span className={`text-lg leading-none mb-0.5 px-4 py-0.5 rounded-full transition-colors ${activeTab === tab.id ? 'bg-blue-100 dark:bg-blue-900/40' : ''}`}>{tab.icon}</span>
+            <span className={`text-lg leading-none mb-0.5 px-2 min-[380px]:px-4 py-0.5 rounded-full transition-colors ${activeTab === tab.id ? 'bg-blue-100 dark:bg-blue-900/40' : ''}`}>{tab.icon}</span>
             <span className="truncate max-w-full">{tab.label}</span>
           </button>
         ))}
         <button onClick={() => onTab('menu')}
           aria-label="More options"
-          className="pressable flex flex-col items-center justify-center h-full text-[11px] font-medium text-neutral-500 dark:text-neutral-400 min-w-0 px-0.5 hover:text-neutral-700 dark:hover:text-neutral-200 cursor-pointer">
-          <span className="text-lg leading-none mb-0.5 px-4 py-0.5">⋮</span>
+          className="pressable flex flex-col items-center justify-center h-full text-[10px] min-[380px]:text-[11px] font-medium text-neutral-500 dark:text-neutral-400 min-w-0 px-0.5 hover:text-neutral-700 dark:hover:text-neutral-200 cursor-pointer">
+          <span className="text-lg leading-none mb-0.5 px-2 min-[380px]:px-4 py-0.5">⋮</span>
           <span className="truncate max-w-full">More</span>
         </button>
       </div>

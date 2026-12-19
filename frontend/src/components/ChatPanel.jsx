@@ -371,14 +371,17 @@ export default function ChatPanel({ open, onClose, onNavigate, onOpenTab, initia
   const titleSet = useRef(false)
   const nearBottomRef = useRef(true)    // autoscroll only when the user is near the bottom
   // Save on edit so switching tabs immediately after typing keeps the draft.
+  // Prefer the state id as a fallback: WebKit can deliver the input event
+  // before the sessionRef sync effect runs after a fresh session is created,
+  // which would otherwise drop the very first change event's draft.
   const saveDraft = useCallback((text) => {
-    const sid = sessionRef.current
+    const sid = sessionRef.current || sessionId
     if (!sid) return
     try {
       if (text) localStorage.setItem(DRAFT_PREFIX + sid, text)
       else localStorage.removeItem(DRAFT_PREFIX + sid)
     } catch {}
-  }, [])
+  }, [sessionId])
   useEffect(() => () => { clearTimeout(shareFlagTimer.current) }, [])
 
   const switchChatMode = useCallback((nextMode) => {
@@ -2069,7 +2072,7 @@ Verse references like gen.1.1 are clickable — tap one to view the verse.`
             </button>
           </div>
         )}
-        <div className="flex gap-1.5 items-stretch">
+        <div className="flex flex-wrap gap-1.5 items-stretch">
           <input
             ref={inputRef}
             type="text"
@@ -2080,9 +2083,9 @@ Verse references like gen.1.1 are clickable — tap one to view the verse.`
               if (e.key === 'Escape' && variant === 'overlay') { handleClose(); return }
               if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(input); return }
             }}
-            placeholder="Ask about scriptures... (type a verse ref to preview)"
+            placeholder="Ask about scriptures… (verse refs preview)"
             aria-label="Message"
-            className="chat-composer flex-1 min-w-0 px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 text-base sm:text-sm bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 placeholder-neutral-400 dark:placeholder-neutral-500"
+            className="chat-composer flex-1 basis-full sm:basis-0 min-w-0 px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 text-base sm:text-sm bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 placeholder-neutral-400 dark:placeholder-neutral-500"
             disabled={waiting || restoring}
           />
 
@@ -2162,7 +2165,7 @@ Verse references like gen.1.1 are clickable — tap one to view the verse.`
 
           <button onClick={() => sendMessage(input)} disabled={waiting || restoring || !input.trim()}
             aria-label="Send message"
-            className="pressable px-4 min-h-[44px] rounded-lg bg-indigo-600 text-white text-xs font-medium
+            className="pressable ml-auto sm:ml-0 px-4 min-h-[44px] rounded-lg bg-indigo-600 text-white text-xs font-medium
               hover:bg-indigo-700 disabled:bg-neutral-300 dark:disabled:bg-neutral-700 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0">
             Send
           </button>

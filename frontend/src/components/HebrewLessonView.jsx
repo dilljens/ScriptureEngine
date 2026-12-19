@@ -3,8 +3,8 @@ import CardQueue from './CardQueue'
 import CardRenderer from './CardRenderer'
 import HebrewQuiz, { submitHebrewProgress } from './HebrewQuiz'
 import { reportIdleAnswer } from './HebrewIdleBar'
-import { stripMorphSeparators } from '../lib/hebrew-utils'
-import { stageAttempt, takeLessonVisit } from '../lib/hebrew-practice-order'
+import { containsHebrew, stripMorphSeparators } from '../lib/hebrew-utils'
+import { stageAttempt } from '../lib/hebrew-practice-order'
 import {
   ANSWER_MODES,
   answerModeForQuestion,
@@ -178,7 +178,7 @@ function StageItemCard({ card, onSubmitted, onContinue, isLast }) {
   )
 }
 
-function StagedPractice({ stages, visit, toCards, onGrade, onSwitchMode, onFinish, title }) {
+function StagedPractice({ stages, toCards, onGrade, onSwitchMode, onFinish, title }) {
   const [stageIdx, setStageIdx] = useState(0)
   const [cycle, setCycle] = useState(0)          // retry cycle → fresh item pair
   const [pos, setPos] = useState(0)
@@ -189,7 +189,7 @@ function StagedPractice({ stages, visit, toCards, onGrade, onSwitchMode, onFinis
   const stage = stages[stageIdx]
   const stageName = stage?.stage || 'stage'
   const stageLabel = stageName.charAt(0).toUpperCase() + stageName.slice(1)
-  const attemptItems = useMemo(() => stageAttempt(stage?.items || [], visit, cycle), [stage, visit, cycle])
+  const attemptItems = useMemo(() => stageAttempt(stage?.items || []), [stage, cycle])
 
   const cards = useMemo(() => toCards(attemptItems), [attemptItems, toCards])
   const current = cards[pos]
@@ -341,7 +341,6 @@ function StagedPractice({ stages, visit, toCards, onGrade, onSwitchMode, onFinis
 export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
   const [node, setNode] = useState(null)
   const [practice, setPractice] = useState([])
-  const [practiceVisit, setPracticeVisit] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [audioPlaying, setAudioPlaying] = useState(null)
@@ -372,7 +371,6 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
         if (!nodeRes.ok) throw new Error(nodeRes.detail || 'Failed to load')
         setNode(nodeRes.data)
         setPractice(practiceRes.data?.items || [])
-        setPracticeVisit(takeLessonVisit(nodeId))
       })
       .catch(e => { if (!signal.aborted) setError(e.message) })
       .finally(() => { if (!signal.aborted) setLoading(false) })
@@ -380,10 +378,10 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
   }, [nodeId])
 
   // Fetch a word image for vocabulary lessons with a real Hebrew word.
-  // Verb/root/phrase lessons carry glyph keys ('qal_pf') or nothing —
-  // requesting those 404s noisily and shows nothing, so skip them.
+  // Letters, vowels, verbs and roots carry glyph keys or bare marks and have
+  // no catalog picture — requesting them only logs noisy 404s.
   useEffect(() => {
-    if (!node || !node.hebrew || !/[\u0590-\u05FF]/.test(node.hebrew)) return
+    if (!node || node.category !== 'word' || !node.hebrew || !/[\u0590-\u05FF]/.test(node.hebrew)) return
     let cancelled = false
     fetch(`/api/v1/hebrew/image/${encodeURIComponent(node.hebrew)}`)
       .then(r => r.json())
@@ -394,8 +392,13 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
 
   // Preserve the chosen stage order. Quick mode orders its own deck below.
   const practiceToCards = useCallback((items) => {
+    // Only real Hebrew script may stand in as the card's headword — ASCII
+    // catalog keys ('qal_pf') and bare English titles must never pose as
+    // Hebrew or be sent to audio lookups.
+    const rawHead = node?.hebrew || node?.title?.match(/\(([^)]+)\)/)?.[1] || ''
+    const headWord = containsHebrew(rawHead) ? rawHead : ''
     return items.map(q => {
-      const hebWord = node?.hebrew || node?.title?.match(/\(([^)]+)\)/)?.[1] || ''
+      const hebWord = headWord
       let opts = []
       try { opts = JSON.parse(q.options_json || '[]') } catch {}
       return {
@@ -407,6 +410,15 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
           options: opts,
           explanation: q.explanation || '',
           hebrew_word: hebWord,
+          hebrew_context: q.hebrew_context || '',
+          visual: {
+            nodeId,
+            word: node?.hebrew,
+            gloss: node?.gloss || node?.lesson?.gloss,
+            root: node?.category === 'root' ? node?.lesson?.root : undefined,
+            derivedWords: node?.lesson?.derived_words,
+            allowLookup: node?.category === 'word',
+          },
           question_type: q.question_type,
           answer_mode: q.answer_mode || answerModeForQuestion({
             type: q.question_type,
@@ -490,7 +502,9 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
   }, [playAudio])
 
   const cards = useMemo(() => practiceToCards([...practice].sort((a, b) => (a.difficulty || 0) - (b.difficulty || 0))), [practice, practiceToCards])
-  const hebrewWord = node?.hebrew || node?.title?.split('—')[0]?.trim() || ''
+  const titleHead = node?.title?.split('—')[0]?.trim() || ''
+  const hebrewWord = containsHebrew(node?.hebrew) ? node.hebrew
+    : containsHebrew(titleHead) ? titleHead : ''
   const explanation = node?.lesson?.explanation || ''
   // Micro-scaffolding stage map from the lesson payload (server-derived).
   const stages = useMemo(() => node?.kp_stages || [], [node])
@@ -776,7 +790,6 @@ export default function HebrewLessonView({ nodeId, onBack, onNavigate }) {
           <StagedPractice
             key={nodeId}
             stages={stages}
-            visit={practiceVisit}
             toCards={practiceToCards}
             onGrade={handleStagedGrade}
             onSwitchMode={() => togglePracticeMode('quick')}
