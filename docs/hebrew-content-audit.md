@@ -96,6 +96,26 @@ uses MC rule questions and the non-leaking קדוש prompt, `seed_verb_parse.py`
 omits the answer example, and `seed_production.py` de-duplicates repeated
 question texts. `seed_hebrew_all.sh` runs both repair scripts before validation.
 
+## 3. Reading-lesson metadata
+
+A follow-up reading audit compared all 30 `read_*` lessons with
+`scripture.db`:
+
+- `read_zec8` was still seeded under the invalid book id `zec` (corpus uses
+  `zech`), leaving its explanation/key points at **0 verses** and an empty
+  preview even after the earlier one-off practice fix. It now reports 23 verses,
+  `zech.8`, a real verse preview, and matching practice references.
+- `read_exo12` reported **50** verses because the reading seeder capped chapter
+  reads with `LIMIT 50`; Exodus 12 has **51**. Removed the cap from
+  `seed_hebrew_reading.py` (and the same cap in `generate_sentence_cloze.py`),
+  and repaired the lesson/practice to 51.
+- `scripts/repair_hebrew_reading_metadata.py` (dry-run/apply) recomputes reading
+  explanation counts, key points, worked examples, previews, node descriptions,
+  and count/reference practice answers from the verse corpus. All 26 `read_*`
+  chapter lessons now agree; second run reports 0 repairs.
+- `seed_hebrew_reading.py` fixed (`zech` entry/book map, uncapped chapter read)
+  and the repair is wired into `seed_hebrew_all.sh` before validation.
+
 ## Verification
 
 - `python3 scripts/validate_hebrew_learning_content.py` → passes.
@@ -104,8 +124,8 @@ question texts. `seed_hebrew_all.sh` runs both repair scripts before validation.
   in this content pass).
 - New regression tests: `tests/test_hebrew_practice_quality.py` checks live
   validator cleanliness, no true/false rows, no parse prompt leaks, pointed
-  vocab headwords, non-empty gloss/transliteration, and root/description
-  agreement.
+  vocab headwords, non-empty gloss/transliteration, root/description agreement,
+  and reading lesson counts against the verse corpus.
 - Seed scripts recompiled; `seed_hebrew_learning_gaps.py` reapplied to a copy
   validates cleanly; `repair_hebrew_vocabulary_identity.py` second apply makes
   no content/practice changes.

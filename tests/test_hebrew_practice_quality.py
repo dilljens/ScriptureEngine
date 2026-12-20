@@ -54,3 +54,40 @@ def test_vocabulary_identity_is_pointed_and_root_consistent():
                               root_match.group(1).split("/")[0])
             assert data["root"] == expected, row["id"]
     conn.close()
+
+
+def test_reading_lesson_metadata_matches_verse_corpus():
+    conn = _db()
+    conn.row_factory = sqlite3.Row
+    scrip_path = ROOT / "data" / "processed" / "scripture.db"
+    if not scrip_path.exists():
+        pytest.skip("local scripture.db not present")
+    scripture = sqlite3.connect(f"file:{scrip_path}?mode=ro", uri=True)
+    import json
+    import re
+    book_ids = {
+        "Genesis": "gen", "Exodus": "exo", "Leviticus": "lev", "Numbers": "num",
+        "Deuteronomy": "deu", "Joshua": "josh", "Judges": "judg", "Ruth": "ruth",
+        "1 Samuel": "1sam", "2 Samuel": "2sam", "1 Kings": "1kgs", "2 Kings": "2kgs",
+        "Isaiah": "isa", "Jeremiah": "jer", "Ezekiel": "ezek", "Psalms": "psa",
+        "Zechariah": "zech",
+    }
+    checked = 0
+    for row in conn.execute(
+            """SELECT n.title,l.content_json FROM hebrew_nodes n
+               JOIN hebrew_lessons l ON l.node_id=n.id
+               WHERE n.category='reading' AND n.id LIKE 'read_%'"""):
+        m = re.match(r"^((?:1 |2 |3 )?[A-Za-z]+)\s+(\d+)\s+—", row["title"] or "")
+        if not m or m.group(1) not in book_ids:
+            continue
+        book, chapter = book_ids[m.group(1)], int(m.group(2))
+        actual = scripture.execute(
+            "SELECT COUNT(*) FROM verses WHERE book_id=? AND chapter=?",
+            (book, chapter)).fetchone()[0]
+        lesson = json.loads(row["content_json"])
+        assert actual > 0, (row["title"], book, chapter)
+        assert f"This chapter has {actual} verses." in lesson["explanation"], row["title"]
+        assert lesson["key_points"][0] == f"Chapter: {book}.{chapter} ({actual} verses)", row["title"]
+        checked += 1
+    assert checked >= 25
+    conn.close(); scripture.close()

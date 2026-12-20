@@ -149,7 +149,7 @@ def generate_for_node(scrip, conn, node_id, book, chapter, per_node):
     """Generate cloze items for one reading node. Returns list of item dicts."""
     verses = scrip.execute(
         "SELECT verse, text_english, text_hebrew FROM verses "
-        "WHERE book_id=? AND chapter=? AND text_english != '' ORDER BY verse LIMIT 50",
+        "WHERE book_id=? AND chapter=? AND text_english != '' ORDER BY verse",
         (book, chapter)).fetchall()
     items = []
     for v in verses:

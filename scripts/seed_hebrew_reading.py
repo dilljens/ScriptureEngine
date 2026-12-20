@@ -57,7 +57,7 @@ READING_ENTRIES = [
      "blood, life, atonement, altar, eat, soul, pour, priest, holy"),
     ("read_isa39", "isa", 39, 5, "Isaiah 39 — Hezekiah's Folly",
      "Hezekiah, Isaiah, king, house, treasure, word, LORD, days, peace, Babylon"),
-    ("read_zec8", "zec", 8, 5, "Zechariah 8 — The Future of Jerusalem",
+    ("read_zec8", "zech", 8, 5, "Zechariah 8 — The Future of Jerusalem",
      "LORD, host, Jerusalem, city, truth, peace, people, strong, house, fast"),
 
     # Phase 3: Core narratives
@@ -100,7 +100,7 @@ def seed_reading(mem_db, scrip_db):
 
         # Get chapter data from scripture
         verses = scrip.execute(
-            "SELECT text_english, text_hebrew FROM verses WHERE book_id=? AND chapter=? AND text_english != '' ORDER BY verse LIMIT 50",
+            "SELECT text_english, text_hebrew FROM verses WHERE book_id=? AND chapter=? AND text_english != '' ORDER BY verse",
             (book, chapter)
         ).fetchall()
 
@@ -154,7 +154,7 @@ After reading:
         book_map = {"exo": "reading_torah", "num": "reading_torah", "deu": "reading_torah",
                     "josh": "reading_torah", "gen": "reading_genesis",
                     "lev": "reading_torah", "isa": "reading_isaiah",
-                    "zec": "reading_isaiah", "1sam": "reading_genesis"}
+                    "zech": "reading_isaiah", "1sam": "reading_genesis"}
         prereq = book_map.get(book, "reading_torah")
         conn.execute("INSERT OR IGNORE INTO hebrew_edges (source_id, target_id, edge_type) VALUES (?, ?, 'prerequisite')",
                      (rid, prereq))

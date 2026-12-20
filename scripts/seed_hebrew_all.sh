@@ -84,9 +84,10 @@ echo "[10/11] Quarantine non-OT examples and remove invalid generated practice..
 python3 scripts/repair_hebrew_learning_content.py --db "$DB"
 
 echo ""
-echo "[10b/11] Repair vocabulary identity and legacy practice classes..."
+echo "[10b/11] Repair Hebrew vocabulary identity, practice classes, and reading metadata..."
 python3 scripts/repair_hebrew_vocabulary_identity.py --apply --db "$DB"
 python3 scripts/repair_hebrew_practice_quality.py --apply --db "$DB"
+python3 scripts/repair_hebrew_reading_metadata.py --apply --db "$DB"
 
 echo ""
 echo "[11/11] Validate learning content..."
