@@ -98,8 +98,7 @@ def build_item(node_id: str, surface: str, gloss: str, person: str | None):
         "question_text": (
             f"Parse the verb form:\n\n{surface}{person_word}"
             f"\n\nName the binyan and{form_word} form"
-            f"{' and person' if person else ''}"
-            f" (e.g. '{answer}').{hint}"
+            f"{' and person' if person else ''}.{hint}"
         ),
         "options_json": json.dumps([], ensure_ascii=False),
         "correct_answer": answer,

@@ -10,9 +10,9 @@ This is verse-scope verification (does the word belong to this verse?), the
 bridge between word cards and reading. Full meaning-judgment claims
 ("the verse says X") need hand review and stay deferred.
 
-Type true_false with options ["True","False"]: renders as 2-option choice
-in cumulative/mental quizzes; kept unconverted (never padded to 5) in mc
-lesson quizzes. Graded by the existing choice matcher; FSRS '' rows.
+Type multiple_choice with four Hebrew options: renders as an ordinary 4-option
+recognition item and is never padded to a binary guess. Graded by the
+existing choice matcher; FSRS '' rows.
 
 Idempotent (exact question_text match).
 
@@ -68,47 +68,61 @@ def collect(conn, count: int):
     return cands[:count]
 
 
+def _clean_surface(text):
+    import re
+    return re.sub(r"[\u0591-\u05AF]", "", text or "").replace("/", "").strip()
+
+
 def build(conn, cand, top):
-    """(true_item, false_item) or (None, None) if no clean absent word."""
+    """Return one 4-option word-presence MC item or None."""
     vtoks = verse_tokens(cand["verse_hebrew"])
     target = normalize_final(strip_niqqud(cand["surface"]))
     if not target or target not in vtoks:
-        return None, None
-    foil = None
+        return None
+    seen = {target}
+    foils = []
     for other in top:
         if other["node_id"] == cand["node_id"]:
             continue
         osurf = normalize_final(strip_niqqud(other["surface"]))
-        if not osurf or osurf in vtoks or osurf == target:
+        if not osurf or osurf in vtoks or osurf in seen:
             continue
-        if not other["gloss"]:
+        if not other.get("gloss"):
             continue
-        foil = other
-        break
-    if foil is None:
-        return None, None
-    fsurf = normalize_final(strip_niqqud(foil["surface"]))
-    true_q = (f"The word {cand['surface']} ('{cand['gloss']}') "
-              f"appears in {cand['verse']}.")
-    false_q = (f"The word {foil['surface']} ('{foil['gloss']}') "
-               f"appears in {cand['verse']}.")
-    mk = lambda q, a: {
+        seen.add(osurf)
+        foils.append(_clean_surface(other["surface"]))
+        if len(foils) == 3:
+            break
+    if len(foils) < 3:
+        return None
+    target_surface = _clean_surface(cand["surface"])
+    options = [target_surface] + foils
+    return {
         "node_id": cand["node_id"],
-        "question_type": "true_false",
-        "question_text": q,
-        "options_json": json.dumps(["True", "False"], ensure_ascii=False),
-        "correct_answer": a,
+        "question_type": "multiple_choice",
+        "question_text": f"Which of these words appears in {_format_ref(cand['verse'])}?",
+        "options_json": json.dumps(options, ensure_ascii=False),
+        "correct_answer": target_surface,
         "difficulty": 0.55,
-        "explanation": f"{cand['surface']} ('{cand['gloss']}') is in {cand['verse']}; "
-                       f"{fsurf} ('{foil['gloss']}') is not.",
+        "explanation": f"{target_surface} ('{cand['gloss']}') appears in {cand['verse']}; the other options do not.",
     }
-    return mk(true_q, "True"), mk(false_q, "False")
+
+
+def _format_ref(ref):
+    books = {"gen": "Genesis", "exo": "Exodus", "lev": "Leviticus", "num": "Numbers",
+             "deu": "Deuteronomy", "josh": "Joshua", "judg": "Judges", "ruth": "Ruth",
+             "1sam": "1 Samuel", "2sam": "2 Samuel", "1kgs": "1 Kings", "2kgs": "2 Kings"}
+    parts = ref.split(".")
+    if len(parts) == 3:
+        return f"{books.get(parts[0], parts[0])} {int(parts[1])}:{int(parts[2])}"
+    return ref
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--count", type=int, default=300)
     ap.add_argument("--apply", action="store_true")
+    ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     if not MEM_DB.exists():
         print(f"missing {MEM_DB}", file=sys.stderr)
@@ -117,16 +131,15 @@ def main() -> int:
     top = collect(conn, args.count)
     fresh = []
     for cand in top:
-        t, f = build(conn, cand, top)
-        for it in (t, f):
-            if it is None:
-                continue
-            dup = conn.execute(
-                """SELECT 1 FROM hebrew_practice_items
-                   WHERE node_id=? AND question_type='true_false' AND question_text=?""",
-                (it["node_id"], it["question_text"])).fetchone()
-            if not dup:
-                fresh.append(it)
+        it = build(conn, cand, top)
+        if it is None:
+            continue
+        dup = conn.execute(
+            """SELECT 1 FROM hebrew_practice_items
+               WHERE node_id=? AND question_type='multiple_choice' AND question_text=?""",
+            (it["node_id"], it["question_text"])).fetchone()
+        if not dup:
+            fresh.append(it)
     print(f"candidates={len(top)} new_comprehension={len(fresh)}")
     if not args.apply:
         for it in fresh[:6]:

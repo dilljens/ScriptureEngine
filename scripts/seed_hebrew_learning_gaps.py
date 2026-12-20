@@ -20,9 +20,9 @@ Adds (idempotent, INSERT-or-update):
      cannot pass by always answering "army"/"god".
 
 All practice rows reuse existing question_types only
-(multiple_choice / true_false / classification / transliteration / recall /
+(multiple_choice / classification / transliteration / recall /
 parse / cloze) — no backend allowlist or KP-stage changes needed:
-  recognition = multiple_choice / true_false / classification
+  recognition = multiple_choice / classification
   recall      = cloze / transliteration / contrast / recall / parse / dictation
   production  = typing / sentence
 
@@ -68,8 +68,8 @@ LESSONS = [
             ("transliteration", "How is כָּתַב transliterated? (hint: long first vowel)", None, "kātav"),
             ("multiple_choice", "Which pair does the scheme keep distinct?",
              ["kaf (k) vs qof (q)", "bet vs vet", "sin vs samekh"], "kaf (k) vs qof (q)"),
-            ("true_false", "True or false: plain 'a' (no macron) is a short vowel in this scheme.",
-             ["True", "False"], "True"),
+            ("multiple_choice", "In this pronunciation scheme, what does plain 'a' (no macron) mark?",
+             ["A short vowel", "A long vowel", "A silent letter", "A doubled consonant"], "A short vowel"),
         ],
     },
     {
@@ -97,8 +97,9 @@ LESSONS = [
         "practice": [
             ("multiple_choice", "וַיֹּאמֶר (vayyomer) in Genesis 1:3 is a wayyiqtol. How do you handle it?",
              ["Translate past narrative ('and he said') and move on", "Parse full conjugation now", "Treat as present tense", "Treat as a noun"], "Translate past narrative ('and he said') and move on"),
-            ("true_false", "True or false: wayyiqtol (e.g. וַיֹּאמֶר) normally advances past-tense narrative.",
-             ["True", "False"], "True"),
+            ("multiple_choice", "What does wayyiqtol (e.g. וַיֹּאמֶר) normally mark in narrative?",
+             ["Past-tense storyline advance", "Present instruction", "A question", "A noun"],
+             "Past-tense storyline advance"),
             ("multiple_choice", "What marks וַיֹּאמֶר as a wayyiqtol?",
              ["Vav + doubling of the prefix consonant", "A final he", "A maqqef", "A qamats qatan"], "Vav + doubling of the prefix consonant"),
             ("classification", "וַיַּרְא (vayyar, 'and he saw', Gen 1:4) — narrative or instruction?",
@@ -171,7 +172,7 @@ EXTRA_ITEMS = [
      None, "hosts",
      "Tsava spans army/host/warfare; the divine title reads LORD of hosts."),
     ("vocab_קדוש_295", "recall",
-     "קָדוֹשׁ for God himself (qadosh = holy One) — which gloss fits THIS context?",
+     "קָדוֹשׁ predicated of God himself — which gloss fits THIS context?",
      None, "Holy One",
      "Qadosh spans holy/sacred/set apart; predicated of God it reads the Holy One."),
 ]

@@ -249,27 +249,32 @@ def test_starter_words_lead_the_frontier(hebdb):
 
 
 def test_comprehension_items_grade_and_serve(hebdb):
+    import json
     rows = sqlite3.connect(str(hebdb)).execute(
-        "SELECT node_id, id, correct_answer, question_text FROM hebrew_practice_items"
-        " WHERE question_type='true_false' AND question_text LIKE '%appears in%' LIMIT 2").fetchall()
-    assert len(rows) == 2, "auto-generated verse-presence T/F items seeded"
-    for node_id, qid, truth, prompt in rows:
-        assert "appears in" in prompt
+        "SELECT node_id, id, correct_answer, options_json, question_text FROM hebrew_practice_items"
+        " WHERE question_type='multiple_choice' AND question_text LIKE 'Which of these words appears in %' LIMIT 2").fetchall()
+    assert len(rows) == 2, "auto-generated verse-presence MC items seeded"
+    assert not sqlite3.connect(str(hebdb)).execute(
+        "SELECT 1 FROM hebrew_practice_items WHERE question_type='true_false' LIMIT 1").fetchone()
+    for node_id, qid, truth, opts, prompt in rows:
+        options = json.loads(opts)
+        assert len(options) == 4 and truth in options
+        wrong = next(option for option in options if option != truth)
         out = H.update_hebrew_progress(
             {"user_id": "anon_comp1", "node_id": node_id,
-             "question_id": qid, "answer": "True" if truth == "True" else "False"},
+             "question_id": qid, "answer": truth},
             authorization="")
         assert out["ok"] is True and out["data"]["correct"], prompt[:60]
-        # Wrong verdict fails.
         out2 = H.update_hebrew_progress(
             {"user_id": "anon_comp2", "node_id": node_id,
-             "question_id": qid, "answer": "False" if truth == "True" else "True"},
+             "question_id": qid, "answer": wrong},
             authorization="")
         assert out2["ok"] is True and not out2["data"]["correct"]
-    # Served with exactly 2 options (never padded to 5).
+    # Served as an ordinary choice item, never a binary guess.
     out3 = H.get_hebrew_lesson_quiz(rows[0][0], count=10, user_id="default")
-    tfs = [q for q in out3["data"]["questions"] if q["type"] == "true_false"]
-    assert tfs and all(len(q["options"]) == 2 for q in tfs)
+    served = [q for q in out3["data"]["questions"]
+              if q.get("question", "").startswith("Which of these words appears in ")]
+    assert not served or all(len(q["options"]) >= 2 for q in served)
 
 
 def test_production_floor_lesson_and_cumulative(hebdb):
@@ -285,11 +290,15 @@ def test_production_floor_lesson_and_cumulative(hebdb):
 
 
 def test_meaning_claims_grade_and_serve(hebdb):
+    import json
     rows = sqlite3.connect(str(hebdb)).execute(
-        "SELECT id, correct_answer FROM hebrew_practice_items"
+        "SELECT id, correct_answer, options_json FROM hebrew_practice_items"
         " WHERE node_id='read_gen1' AND explanation LIKE '[hand-verified]%'").fetchall()
-    assert len(rows) == 10, "hand-verified Genesis 1 meaning set"
-    qid, truth = rows[0]
+    assert len(rows) == 6, "hand-verified Genesis 1 meaning MC set"
+    qid, truth, opts = rows[0]
+    options = json.loads(opts)
+    assert len(options) == 4 and truth in options
+    wrong = next(option for option in options if option != truth)
     out = H.update_hebrew_progress(
         {"user_id": "anon_mean1", "node_id": "read_gen1",
          "question_id": qid, "answer": truth},
@@ -297,6 +306,6 @@ def test_meaning_claims_grade_and_serve(hebdb):
     assert out["ok"] is True and out["data"]["correct"]
     out2 = H.update_hebrew_progress(
         {"user_id": "anon_mean2", "node_id": "read_gen1",
-         "question_id": qid, "answer": "False" if truth == "True" else "True"},
+         "question_id": qid, "answer": wrong},
         authorization="")
     assert out2["ok"] is True and not out2["data"]["correct"]

@@ -125,7 +125,12 @@ def main() -> int:
         return 1
     conn = sqlite3.connect(str(MEM_DB))
     fresh = []
+    seen_questions = set()
     for it in verb_items(conn) + root_items(conn) + phrase_items(conn):
+        key = (it["node_id"], it["question_text"])
+        if key in seen_questions:
+            continue
+        seen_questions.add(key)
         if not _have_same_answer(conn, it["node_id"], it["correct_answer"]):
             fresh.append({**it, "question_type": "typing",
                           "options_json": json.dumps([], ensure_ascii=False),

@@ -1,0 +1,267 @@
+[
+ {
+  "id": "vocab_אהל_166",
+  "text": "אֹהֶל",
+  "category": "word"
+ },
+ {
+  "id": "vocab_אודה_364",
+  "text": "יָדָה",
+  "category": "word"
+ },
+ {
+  "id": "vocab_איעצ_438",
+  "text": "יָעַץ",
+  "category": "word"
+ },
+ {
+  "id": "vocab_אסתר_421",
+  "text": "אֶסְתֵּר",
+  "category": "word"
+ },
+ {
+  "id": "vocab_אשית_382",
+  "text": "שִׁית",
+  "category": "word"
+ },
+ {
+  "id": "vocab_אתם_138",
+  "text": "אַתֵּנָה",
+  "category": "word"
+ },
+ {
+  "id": "vocab_במדב_191",
+  "text": "מִדְבָּר",
+  "category": "word"
+ },
+ {
+  "id": "vocab_בעדו_348",
+  "text": "בְּעַד",
+  "category": "word"
+ },
+ {
+  "id": "vocab_בעלי_376",
+  "text": "בַּעַל",
+  "category": "word"
+ },
+ {
+  "id": "vocab_בקר_304",
+  "text": "בָּקָר",
+  "category": "word"
+ },
+ {
+  "id": "vocab_ברוך_144",
+  "text": "בָּרוּךְ",
+  "category": "word"
+ },
+ {
+  "id": "vocab_בתוך_96",
+  "text": "בְּתוֹךְ",
+  "category": "word"
+ },
+ {
+  "id": "vocab_גד_388",
+  "text": "גָּד",
+  "category": "word"
+ },
+ {
+  "id": "vocab_גרתה_488",
+  "text": "גּוּר",
+  "category": "word"
+ },
+ {
+  "id": "vocab_דד_493",
+  "text": "דּוֹד",
+  "category": "word"
+ },
+ {
+  "id": "vocab_הטי_208",
+  "text": "נָטָה",
+  "category": "word"
+ },
+ {
+  "id": "vocab_המון_470",
+  "text": "הָמוֹן",
+  "category": "word"
+ },
+ {
+  "id": "vocab_העיר_78",
+  "text": "עִיר",
+  "category": "word"
+ },
+ {
+  "id": "vocab_העם_29",
+  "text": "עַם",
+  "category": "word"
+ },
+ {
+  "id": "vocab_הקטן_482",
+  "text": "קָטָן",
+  "category": "word"
+ },
+ {
+  "id": "vocab_והטה_499",
+  "text": "טָהֵר",
+  "category": "word"
+ },
+ {
+  "id": "vocab_והלו_389",
+  "text": "וְהַלְוִיִּם",
+  "category": "word"
+ },
+ {
+  "id": "vocab_וכפר_470",
+  "text": "כָּפַר",
+  "category": "word"
+ },
+ {
+  "id": "vocab_ולבנ_361",
+  "text": "וְלִבְנֵי",
+  "category": "word"
+ },
+ {
+  "id": "vocab_חילם_172",
+  "text": "חַיִל",
+  "category": "word"
+ },
+ {
+  "id": "vocab_חית_451",
+  "text": "חַיַּת",
+  "category": "word"
+ },
+ {
+  "id": "vocab_חללי_371",
+  "text": "חָלָל",
+  "category": "word"
+ },
+ {
+  "id": "vocab_חמה_424",
+  "text": "חוֹמָה",
+  "category": "word"
+ },
+ {
+  "id": "vocab_חמרו_495",
+  "text": "חֲמוֹר",
+  "category": "word"
+ },
+ {
+  "id": "vocab_חסדך_145",
+  "text": "חֶסֶד",
+  "category": "word"
+ },
+ {
+  "id": "vocab_יום_34",
+  "text": "יוֹם",
+  "category": "word"
+ },
+ {
+  "id": "vocab_יכרת_199",
+  "text": "כָּרַת",
+  "category": "word"
+ },
+ {
+  "id": "vocab_יעיר_431",
+  "text": "עוֹר",
+  "category": "word"
+ },
+ {
+  "id": "vocab_כאשר_51",
+  "text": "כַּאֲשֶׁר",
+  "category": "word"
+ },
+ {
+  "id": "vocab_כלא_472",
+  "text": "כֹּל",
+  "category": "word"
+ },
+ {
+  "id": "vocab_מאת_64",
+  "text": "מֵאָה",
+  "category": "word"
+ },
+ {
+  "id": "vocab_מלאה_169",
+  "text": "מָלֵא",
+  "category": "word"
+ },
+ {
+  "id": "vocab_מלכת_450",
+  "text": "מַלְכוּת",
+  "category": "word"
+ },
+ {
+  "id": "vocab_מעמו_365",
+  "text": "מֵעִמּוֹ",
+  "category": "word"
+ },
+ {
+  "id": "vocab_מקצה_493",
+  "text": "מִקְצֵה",
+  "category": "word"
+ },
+ {
+  "id": "vocab_נשיא_385",
+  "text": "נָשִׂיא",
+  "category": "word"
+ },
+ {
+  "id": "vocab_עזים_467",
+  "text": "עִזִּים",
+  "category": "word"
+ },
+ {
+  "id": "vocab_עלת_197",
+  "text": "עֹלָה",
+  "category": "word"
+ },
+ {
+  "id": "vocab_עפר_444",
+  "text": "עָפָר",
+  "category": "word"
+ },
+ {
+  "id": "vocab_עשה_13",
+  "text": "עָשָׂה",
+  "category": "word"
+ },
+ {
+  "id": "vocab_עשו_336",
+  "text": "עֵשָׂו",
+  "category": "word"
+ },
+ {
+  "id": "vocab_צריך_475",
+  "text": "צַר",
+  "category": "word"
+ },
+ {
+  "id": "vocab_ראשי_77",
+  "text": "רֹאשׁ",
+  "category": "word"
+ },
+ {
+  "id": "vocab_רבה_79",
+  "text": "רָבָה",
+  "category": "word"
+ },
+ {
+  "id": "vocab_רץ_471",
+  "text": "רוּץ",
+  "category": "word"
+ },
+ {
+  "id": "vocab_שאלה_480",
+  "text": "שְׁאוֹל",
+  "category": "word"
+ },
+ {
+  "id": "vocab_שם_37",
+  "text": "שֵׁם",
+  "category": "word"
+ },
+ {
+  "id": "vocab_שמנה_434",
+  "text": "שְׁמֹנֶה",
+  "category": "word"
+ }
+]
